@@ -78,23 +78,47 @@ D5BUG is the monitor ROM that came with the MEK6802D5. It usese a keypad to issu
 | RD | Register Begin (?)|
 | GO | Execute user program |
 
-# NIKBUG - Monitor ROM
-
-Neil's MIKBUG :-), a modified MIKBUG ROM for the MEK6802D5 and the ACIA. D5BUG doesn't support the ACIA directly and one of my 2 MEK6802D5 has an ACIA but doesn't have a keypad. So I've taken MIKBUG and modified it (a work in progress).
-
 ## Commands
 
 # Files
 
 | File | Description |
 | -- | -- |
-| mek6802.asm | |
-| mek6802d5-F000.asm | |
-| mek6802d5-F000.bin | |
-| mek6802d5-F000.lst | |
-| mek6802d5-F000.s19 | |
-| mek6802d5.pdf | |
-| mek6802.def | |
-| mek6802.list | |
-| mek6802.lst | |
+| mek6802.asm | asl compatible D5BUG source |
+| mek6802.def | asl compatible D5BUG defintion file |
+| mek6802.lst | asl generated D5BUG listing |
+| mek6802d5-F000.asm | Motorola as0 compatible D5BUG source |
+| mek6802d5-F000.bin | Original D5BUG binary |
+| mek6802d5-F000.lst | as0 generated D5BUG listing|
+| mek6802d5-F000.s19 | as0 generated D5BUG S19 file |
+| mek6802d5.pdf | D5BUG User manual |
+| mek6802.list | Modified D5BUG listing |
 | nikbug.asm | |
+
+# Assembling
+
+## mek6802d5-F000.asm (Motorola as0 assembler)
+
+To assemble the D5BUG binary using as0 make sure you have the mek6802d5-F000.asm file. Then use the following command:
+
+```
+as0 ../mek6802d5-F000.asm -l cre |& tee mek6802d5-F000.lst
+```
+
+[Motorola as assemblers](https://github.com/linuxha/motorola-6800-assembler)
+
+## mek6802.asm (asl assembler)
+
+To assemble the D5BUG binary using asl make sure you have the mek6802.asm and mek6802.def files. Then use the following commands:
+
+```
+asl -L mek6802.lst mek6802.asm
+p2bin -v mek6802.p
+```
+
+[Alfred Arnold's as (asl) macro-assembler](https://github.com/linuxha/asl)
+
+# NIKBUG - Monitor ROM (WIP - Work in Progress)
+
+Neil's MIKBUG :-), a modified MIKBUG ROM for the MEK6802D5 and the ACIA. D5BUG doesn't support the ACIA directly and one of my 2 MEK6802D5 has an ACIA but doesn't have a keypad. So I've taken MIKBUG and modified it (a work in progress). This source code needs the asl macroassembler.
+
