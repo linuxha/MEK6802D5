@@ -1,0 +1,123 @@
+;******************************************************************************
+;*
+        ORG $E419
+;*
+;* DEFS - DEFINITIONS & SCRATCH LOCATIONS
+;*
+;******************************************************************************
+
+;* $0000-$007F User RAM (128 B Internal to the 6802)
+;* $0080-$DFFF Unused      <-
+;* $E000-$E3FF Optional User RAM (1 KB - 2114 RAM)
+;* $E400-$E47F System RAM (128 B - 6810)
+;* $E480-$E483 User PIA (6821)
+;* $E484-$E487 System PIA
+;* $E488-$E6FF Reserved    <-
+;* $E700-$E701 System ACIA (not supported by D5BUG)
+;* $E702-$E800 Reserved    <-
+;* $E800-$EFFF User ROM  (1 KB or2 KB)
+;* $F000-$F7FF D5BUG ROM (2 KB)
+;* $F800-$FFFF D5BUG ROM (or optional ROM)
+
+;* Located at $E400 - E47F. This RAM is further divided into (3) sections:
+;*  $E400 - E418 provided for user's stack
+;*  $E419 - E463, D5BUG scratch RAM
+;*  $E464 - E47F, D5BUG stack
+
+MNPTR	RMB	2 ;* POINTER TO ACTIVE SUBROUTINE
+KEY	RMB	1 ;* KEY DATA
+KYFLG	RMB	1 ;* KEY PENDING FLAG
+DISBUF	RMB	6 ;* DISPLAY BUFFER
+ROLPAS	RMB	1 ;* FIRST PASS OF DATA ROL-ENT
+XSAVD	RMB	2 ;* X SCRATCH
+
+XSAV1	RMB	2               ;* 
+XTMP1	RMB	2               ;* 
+MEMSAV	RMB	2               ;* 
+HEXBUF	RMB	3               ;* 
+USP	RMB	2               ;* 
+UCC	RMB	1               ;* 
+UB	RMB	1               ;* 
+UA	RMB	1               ;* 
+UX	RMB	2               ;* 
+UPC	RMB	2               ;* 
+ROIFLG	RMB	1               ;* 
+ROIBAK	RMB	2               ;* 
+UPROG	RMB	1               ;* 
+UIROV	RMB	2               ;* 
+FNCFL	RMB	1               ;* 
+FNCPNT	RMB	2               ;* 
+REGNO	RMB	1               ;* 
+BKPNTR	RMB	2               ;* 
+BRKNO	RMB	1               ;* 
+BRKTAB  RMB	20              ;* 
+BRKEND	EQU	*               ;* 
+
+;
+;* CASSETTE INTERFACE SCRATCH LOCATIONS
+;
+BYTE	RMB	1               ;* 
+CYCNT	RMB	2               ;* 
+GOOD1S	RMB	1               ;* 
+OLD	RMB	1               ;* 
+CHKSM	RMB	1               ;* 
+NBITS	RMB	1               ;* 
+BEGAD	RMB	2               ;* 
+ENDAD	RMB	2               ;* 
+;*
+KPCOL	EQU	$0              ;* KEYPAD COL PORT OFFSET
+KPROW	EQU	$2              ;* KEYPAD ROW PORT OFFSEт
+;*
+STKTOP	EQU	$E47E           ;* TOP OF SYSTEM STACK
+;*
+PIA	EQU	$E484           ;* SYSTEM PIA BASE ADDR
+ANOD	EQU	$E484           ;* DISPLAY SEG ANODES
+CATH	EQU	$E486           ;* DISPAY CATHODES
+PIAROW	EQU	$E486           ;* EXTENDED MODE ROW PORT ADDR
+PIADPB	EQU	$E486           ;* PIA DATA PORT B
+PIACR	EQU	$E485           ;* PIA CONTROL REG A
+;*
+PIADP	EQU	$E484           ;* PIA DATA PORT A
+PIACRA	EQU	$E485           ;* PIA CONTROL REG A
+PIAPB	EQU	$E486           ;* PIA DATA PORT B
+PIACRB	EQU	$E487           ;* PIA CONTROL REG B
+
+;* User PIA
+;* The User PIA is decoded to appear at $E480.
+;*      PORT A ---------------- $E480
+;*      DATA DIRECTION A ------ $E480
+;*      CONTROL REG. A -------- $E481
+;*      PORT B ---------------- $E482
+;*      DATA DIRECTION B ------ $E482
+;*      CONTROL REG. В -------- $E483
+
+;* 2.6.3 Cassette
+;*      A 300 Baud Kansas City standard compatible cassette interface is provided
+;*      for program storage. Most low-cost cassette recorders are compatible with
+;*      the D5. The output from the cassette is connected to the "EAR" input at
+;*      P3 of the D5. Generally the higher the cassette output level the better,
+;*      but the D5 may accept as low as 2.0 Vpp.
+;* 
+;*      To record programs connect the "MIC" output from P2 of the D5 to the
+;*      "MIC" input to the cassette recorder. The D5 sends a 50 mVpp signal
+;*      of 1200 Hz and 2400 Hz for zeroes and ones respectively.
+;*
+;*      GENERAL NOTE FOR CASSETTE ROUTINES
+;*
+;*      The cassette routines rely on critical execution time-tuning to work
+;*      properly.
+;*
+;*      To use the individual routines outside the context of the D5BUG
+;*      operating system, take care to abide by the timing requirements of the
+;*      individual routines.
+;*
+;*      To assist in this effort, the number of processor cycles required by
+;*      each instruction is presented as the first character(s) in the comment
+;*      portion of each listing line for those routines.
+
+;* ACIA
+;* U33 (E700-E701)
+ACIAS   EQU    $E700
+ACIAD   EQU    $E701
+
+; -*- mode: asm-mode -*-
