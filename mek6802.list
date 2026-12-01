@@ -1,0 +1,1363 @@
+0001                NAM     RESET
+0002                OPT     CREF, LLEN=80
+0000                *
+0000                *        INCLUDE  "mek6802.def"
+0000 
+00000 0000 00       ******************************************************************************
+00000 0000 00       *
+00000 0000 00               ORG $E419
+00000 0000 00       *
+00000 0000 00       * DEFS - DEFINITIONS & SCRATCH LOCATIONS
+00000 0000 00       *
+00000 0000 00       ******************************************************************************
+00000 0000 00       
+00000 0000 00       * $0000-$007F User RAM (128 B Internal to the 6802)
+00000 0000 00       * $0080-$DFFF Unused      <-
+00000 0000 00       * $E000-$E3FF Optional User RAM (1 KB - 2114 RAM)
+00000 0000 00       * $E400-$E47F System RAM (128 B - 6810)
+00000 0000 00       * $E480-$E483 User PIA (6821)
+00000 0000 00       * $E484-$E487 System PIA
+00000 0000 00       * $E488-$E6FF Reserved    <-
+00000 0000 00       * $E700-$E701 System ACIA (not supported by D5BUG)
+00000 0000 00       * $E702-$E800 Reserved    <-
+00000 0000 00       * $E800-$EFFF User ROM  (1 KB or2 KB)
+00000 0000 00       * $F000-$F7FF D5BUG ROM (2 KB)
+00000 0000 00       * $F800-$FFFF D5BUG ROM (or optional ROM)
+00000 0000 00       
+00000 0000 00       * Located at $E400 - E47F. This RAM is further divided into (3) sections:
+00000 0000 00       *  $E400 - E418 provided for user's stack
+00000 0000 00       *  $E419 - E463, D5BUG scratch RAM
+00000 0000 00       *  $E464 - E47F, D5BUG stack
+00000 0000 00       
+00000 0000 00       MNPTR   RMB     2 * POINTER TO ACTIVE SUBROUTINE
+00000 0000 00       KEY     RMB     1 * KEY DATA
+00000 0000 00       KYFLG   RMB     1 * KEY PENDING FLAG
+00000 0000 00       DISBUF  RMB     6 * DISPLAY BUFFER
+00000 0000 00       ROLPAS  RMB     1 * FIRST PASS OF DATA ROL-ENT
+00000 0000 00       XSAVD   RMB     2 * X SCRATCH
+00000 0000 00       
+00000 0000 00       XSAV1   RMB     2               * 
+00000 0000 00       XTMP1   RMB     2               * 
+00000 0000 00       MEMSAV  RMB     2               * 
+00000 0000 00       HEXBUF  RMB     3               * 
+00000 0000 00       USP     RMB     2               * 
+00000 0000 00       UCC     RMB     1               * 
+00000 0000 00       UB      RMB     1               * 
+00000 0000 00       UA      RMB     1               * 
+00000 0000 00       UX      RMB     2               * 
+00000 0000 00       UPC     RMB     2               * 
+00000 0000 00       ROIFLG  RMB     1               * 
+00000 0000 00       ROIBAK  RMB     2               * 
+00000 0000 00       UPROG   RMB     1               * 
+00000 0000 00       UIROV   RMB     2               * 
+00000 0000 00       FNCFL   RMB     1               * 
+00000 0000 00       FNCPNT  RMB     2               * 
+00000 0000 00       REGNO   RMB     1               * 
+00000 0000 00       BKPNTR  RMB     2               * 
+00000 0000 00       BRKNO   RMB     1               * 
+00000 0000 00       BRKTAB  RMB     20              * 
+00000 0000 00       BRKEND  EQU     *               * 
+00000 0000 00       
+00000 0000 00       
+00000 0000 00       * CASSETTE INTERFACE SCRATCH LOCATIONS
+00000 0000 00       
+00000 0000 00       BYTE    RMB     1               * 
+00000 0000 00       CYCNT   RMB     2               * 
+00000 0000 00       GOOD1S  RMB     1               * 
+00000 0000 00       OLD     RMB     1               * 
+00000 0000 00       CHKSM   RMB     1               * 
+00000 0000 00       NBITS   RMB     1               * 
+00000 0000 00       BEGAD   RMB     2               * 
+00000 0000 00       ENDAD   RMB     2               * 
+00000 0000 00       *
+00000 0000 00       KPCOL   EQU     $0              * KEYPAD COL PORT OFFSET
+00000 0000 00       KPROW   EQU     $2              * KEYPAD ROW PORT OFFSEт
+00000 0000 00       *
+00000 0000 00       STKTOP  EQU     $E47E           * TOP OF SYSTEM STACK
+00000 0000 00       *
+00000 0000 00       PIA     EQU     $E484           * SYSTEM PIA BASE ADDR
+00000 0000 00       ANOD    EQU     $E484           * DISPLAY SEG ANODES
+00000 0000 00       CATH    EQU     $E486           * DISPAY CATHODES
+00000 0000 00       PIAROW  EQU     $E486           * EXTENDED MODE ROW PORT ADDR
+00000 0000 00       PIADPB  EQU     $E486           * PIA DATA PORT B
+00000 0000 00       PIACR   EQU     $E485           * PIA CONTROL REG A
+00000 0000 00       *
+00000 0000 00       PIADP   EQU     $E484           * PIA DATA PORT A
+00000 0000 00       PIACRA  EQU     $E485           * PIA CONTROL REG A
+00000 0000 00       PIAPB   EQU     $E486           * PIA DATA PORT B
+00000 0000 00       PIACRB  EQU     $E487           * PIA CONTROL REG B
+00000 0000 00       
+00000 0000 00       * User PIA
+00000 0000 00       * The User PIA is decoded to appear at $E480.
+00000 0000 00       *      PORT A ---------------- $E480
+00000 0000 00       *      DATA DIRECTION A ------ $E480
+00000 0000 00       *      CONTROL REG. A -------- $E481
+00000 0000 00       *      PORT B ---------------- $E482
+00000 0000 00       *      DATA DIRECTION B ------ $E482
+00000 0000 00       *      CONTROL REG. В -------- $E483
+00000 0000 00       
+00000 0000 00       * 2.6.3 Cassette
+00000 0000 00       *      A 300 Baud Kansas City standard compatible cassette interface is provided
+00000 0000 00       *      for program storage. Most low-cost cassette recorders are compatible with
+00000 0000 00       *      the D5. The output from the cassette is connected to the "EAR" input at
+00000 0000 00       *      P3 of the D5. Generally the higher the cassette output level the better,
+00000 0000 00       *      but the D5 may accept as low as 2.0 Vpp.
+00000 0000 00       * 
+00000 0000 00       *      To record programs connect the "MIC" output from P2 of the D5 to the
+00000 0000 00       *      "MIC" input to the cassette recorder. The D5 sends a 50 mVpp signal
+00000 0000 00       *      of 1200 Hz and 2400 Hz for zeroes and ones respectively.
+00000 0000 00       *
+00000 0000 00       *      GENERAL NOTE FOR CASSETTE ROUTINES
+00000 0000 00       *
+00000 0000 00       *      The cassette routines rely on critical execution time-tuning to work
+00000 0000 00       *      properly.
+00000 0000 00       *
+00000 0000 00       *      To use the individual routines outside the context of the D5BUG
+00000 0000 00       *      operating system, take care to abide by the timing requirements of the
+00000 0000 00       *      individual routines.
+00000 0000 00       *
+00000 0000 00       *      To assist in this effort, the number of processor cycles required by
+00000 0000 00       *      each instruction is presented as the first character(s) in the comment
+00000 0000 00       *      portion of each listing line for those routines.
+00000 0000 00       
+00000 0000 00       * ACIA
+00000 0000 00       * U33 (E700-E701)
+00000 0000 00       ACIAS   EQU    $E700
+00000 0000 00       ACIAD   EQU    $E701
+00000 0000 00       
+00000 0000 00       -*- mode: asm-mode -*-
+0000                *
+0003A F000                   ORG   $F000
+0004                ******************************************************************************
+0005                *
+0006                * RESET - COLD START ROUTINE
+0007                *
+0008                ******************************************************************************
+0009A F000 01       RESET   NOP                     SET INTERRUPT MASK
+0010A F001 0F               SEI
+0011A F002 CE E3FF          LDX     #$E3FF          CLEAR RAM
+0012A F005 08       CLRLOP  INX
+0013A F006 6F 00            CLR     0,X
+0014A F008 8C E487          CPX     #$E487
+0015A F00B 26 F8            BNE     CLRLOP
+0016A F00D CE E484          LDX     #$E484          INITIALIZE SYSTEM PIA
+0017A F010 86 7F            LDAA    #$7F
+0018A F012 A7 00            STAA    0,X
+0019A F014 86 FF            LDAA    #$FF
+0020A F016 A7 02            STAA    2,X
+0021A F018 86 06            LDAA    #$06
+0022A F01A A7 01            STAA    1,X
+0023A F01C A7 03            STAA    3,X
+0024A F01E CE E418          LDX     #$E418          DEFAULT USER STACK
+0025A F021 FF E42F          STX     USP
+0026                ******************************************************************************
+0027                *
+0028                * PROMPT - ROUTINE TO SET UP PROMPT CONDITIONS
+0029                * 
+0030                ******************************************************************************
+0031A F024 8E E47E  PROMPT  LDS     #STKTOP         INIT SYSTEM STACK
+0032A F027 86 01            LDAA    #1              SET FIRST PASS
+0033A F029 B7 E423          STAA    ROLPAS
+0034A F02C 7F E43B          CLR     UPROG
+0035A F02F 7F E438          CLR     ROIFLG          INIT FLAGS
+0036A F032 7F E41C          CLR     KYFLG
+0037A F035 7F E43E          CLR     FNCFL
+0038A F038 86 40            LDAA    #$40            DISPLAY PROMPT
+0039A F03A B7 E41D          STAA    DISBUF
+0040A F03D 86 1F            LDAA    #%00011111
+0041A F03F BD F195          JSR     CLRDS
+0042A F042 CE F0E5          LDX     #FUNSEL         EXECUTE FUNCTION SELECT
+0043A F045 FF E419          STX     MNPTR
+0044A F048 BD F7AE          JSR     ENNMI           ENABLE NMI
+0045A F04B 7E F0BB          JMP     PUT             & GO
+0053                *****************************************************************************
+0000                *
+0000                * GET - Routine to read a key
+0000                *
+0053                *****************************************************************************
+0054A F04E CE E484  GET     LDX     #PIA            POINT AT PIA
+0055A F051 86 FF            LDAA    #$FF            KPCOL,X TO TURN OFF DISPLAYS
+0056A F053 A7 00            STAA    0,X
+0057A F055 86 3F            LDAA    #%00111111      COL 0, ALL ROWS
+0058A F057 A7 02    LPCOL   STAA    KPROW,X         STORE INFO TO KEY MATRIX
+0059A F059 6D 00            TST     KPCOL,X         MSB IS MUX BIT
+0060A F05B 2A 06            BPL     COLFND          BIT-7 LOW MEANS COL FOUND
+0061A F05D 8B 40            ADDA    #$40            INC COL BITS TO MUX
+0062A F05F 24 F6            BCC     LPCOL           CONTINUE FOR ALL COLS
+0063A F061 20 EB            BRA     GET             KEY BOUNCED, START OVER
+0064A F063 84 C0    COLFND  ANDA    #%11000000      MASK TO SAVE ONLY COL
+0065A F065 B7 E41B          STAA    KEY             WILL UPDATE LATER JUST TEMP SAV
+0066A F068 C6 20            LDAB    #%00100000      ROW 5
+0067A F06A 16       LPROW   TBA                     COPY ROW INFO TO A-REG
+0068A F06B 8A E41B          ORAA    KEY             COMBINE WITH COL INFO
+0069A F06E A7 02            STAA    KPROW,X         DRIVE KEY MATRIX
+0070A F070 6D 00            TST     KPCOL,X         MSB LOW = CLOSURE
+0071A F072 2A 05            BPL     ROWFND
+0072A F074 54               LSRB                    NEXT LOWER ROW BIT
+0073A F075 26 F3            BNE     LPROW           LOOP TILL ALL ROWS TRIED
+0074A F077 20 D5            BRA     GET             KEY BOUNCED; START OVER
+0075A F079 4F       ROWFND  CLRA                    PREPARE TO FIND BINARY ROW #
+0076A F07A 54       LPFND   LSRB                    LOOP BUILDS BINARY ROW #
+0077A F07B 25 03            BCS     DUNROW          WHEN BIT FALLS OFF; A-REG HAS #
+0078A F07D 4C               INCA
+0079A F07E 20 FA            BRA     LPFND
+0080A F080 79 E41B  DUNROW  ROL     KEY
+0081A F083 49               ROLA
+0082A F084 79 E41B          ROL     KEY
+0083A F087 49               ROLA
+0084                * A-REG NOW CONTAINS OFFSET FOR KEY LOOK-UP
+0085A F088 6D 00    CLOP    TST     KPCOL,X         SEE IF KEY STILL DOWN
+0086A F08A 2A FC            BPL     CLOP            WAIT TILL LET UP
+0087A F08C BD F169          JSR     DLY25           DELAY TO DEBOUNCE
+0088A F08F CE F0A3          LDX     #KYTBL          POINT AT TOP OF TABLE
+0089A F092 BD F183          JSR     ADDAX           CALC ADDR OF KEY CODE
+0090A F095 A6 00            LDAA    0,X             GET KEY CODE
+0091A F097 B7 E41B          STAA    KEY             SAVE KEY VALUE
+0092A F09A C6 01            LDAB    #1              INDICATE KEY PENDING
+0093A F09C F7 E41C          STAB    KYFLG
+0094A F09F F6 E486          LDAB    PIAROW          TO CLEAR NMI
+0095A F0A2 39       DIDDLE  RTS                     ** RETURN **
+0096                *
+0098                * THIS RTS IS USED AS A DO-NOTHING SUB
+0099                * SO SYST CAN BE DISABLED EXCEPT DISPLAY
+0101                *
+0102                ******************************************************************************
+0101                *
+0103                * KYTBL   KEY VALUE TABLE
+0104                *
+0105                ******************************************************************************
+0106A F0A3 00       KYTBL   FCB     $00             '0' KEY
+0107A F0A4 0F               FCB     $0F             'F'
+0108A F0A5 0E               FCB     $0E             'E'
+0109A F0A6 0D               FCB     $0D             'D'
+0110A F0A7 01               FCB     $01             '1'
+0111A F0A8 02               FCB     $02             '2'
+0112A F0A9 03               FCB     $03             '3'
+0113A F0AA 0C               FCB     $0C             'C'
+0114A F0AB 04               FCB     $04             '4'
+0115A F0AC 05               FCB     $05             '5'
+0116A F0AD 06               FCB     $06             '6'
+0117A F0AE 0B               FCB     $0B             'B'
+0118A F0AF 07               FCB     $07             '7'
+0119A F0B0 08               FCB     $08             '8'
+0120A F0B1 09               FCB     $09             '9'
+0121A F0B2 0A               FCB     $0A             'A'
+0122A F0B3 84               FCB     $84             'FS' FUNCTION SET
+0123A F0B4 85               FCB     $85             'FC' FUNCTION CLEAR
+0124A F0B5 86               FCB     $86             'P/L' PUNCH/LOAD
+0125A F0B6 87               FCB     $87             'T/B' TRACE/BREAK
+0126A F0B7 80               FCB     $80             'MD' MEMORY DISPLAY
+0127A F0B8 81               FCB     $81             'EX' ESCAPE
+0128A F0B9 82               FCB     $82             'RD' REGISTER DISPLAY
+0129A F0BA 83               FCB     $83             'GO' GO
+0131                ******************************************************************************
+0000                *
+0132                * PUT - DISPLAYS DATA IN DISBUF & CALLS THE
+0133                *       FUNCTIONING SUBROUTINE
+0134                *
+0135                ******************************************************************************
+0137A F0BB C6 20    PUT     LDAB    #%00100000      INIT DIG ENABLE PATTERN
+0138A F0BD CE E41A  LP1P    LDX     #DISBUF-3       POINT AT DISPLAY BUFFER
+0139A F0C0 16               TBA                     MAKE EXTRA COPY
+0140A F0C1 08       LP2P    INX                     POINT AT NXT DIGIT INFO
+0141A F0C2 48               ASLA                    ADD 1 TO 'X' FOR EACH SHIFT
+0142A F0C3 24 FC            BCC     LP2P            LOOP DEVELOPS DIGIT INFO ADDR
+0143A F0C5 A6 00            LDAA    0,X             GET SEG INFO
+0144A F0C7 43               COMA                    ANODE DRIVERS ARE GND TRUE
+0145A F0C8 B7 E484          STAA    PIA             STORE ANODE INFO TO ANOD
+0146A F0CB F7 E486          STAB    CATH            ENABLE DIGIT CATHODE
+0147A F0CE BD F171          JSR     DLY1            ON FOR 1 MILLISECOND
+0148A F0D1 86 FF            LDAA    #%11111111      1'S TURN OFF SEGS
+0149A F0D3 B7 E484          STAA    ANOD            TURN OFF ALL SEGS
+0150A F0D6 B7 E486          STAA    CATH            ENABLE ALL KPD ROWS
+0151A F0D9 37               PSHB                    HAS ROTATING DIGIT ENABLE
+0152A F0DA FE E419          LDX     MNPTR           GET ADDRESS OF ACTIVE MAIN PROG
+0153A F0DD AD 00            JSR     0,X             EXECUTE IT
+0154                ****
+0155                **** SEE MANUAL
+0156                ****
+0157A F0DF 33               PULB                    RECOVER DIGIT ENABLE
+0158A F0E0 54               LSRB                    NEXT DIGIT
+0159A F0E1 26 DA            BNE     LP1P            NOT THRU WHOLE CYCLE
+0160A F0E3 20 D6            BRA     PUT             PAST LAST DIGIT
+0161                ******************************************************************************
+0162                *
+0164                * FUNSEL - Routine to select a function from a key input
+0165                *
+0166                ******************************************************************************
+0169A F0E5 7D E41C  FUNSEL  TST     KYFLG           KEY PENDING ?
+0170A F0E8 26 01            BNE     KEYNOW          YES, TEST IT
+0171A F0EA 39               RTS                     ** RETURN ** NO KEY PENDING
+0172                *
+0173A F0EB BD F1EF  KEYNOW  JSR     RDKEY           GET & ACKNOWLEDGE KEY
+0174A F0EE 2B 15            BMI     FUNKY           IF FUNCTION KEY
+0175A F0F0 7D E43E          TST     FNCFL
+0176A F0F3 26 0B            BNE     UFNK
+0177A F0F5 BD F1CC          JSR     ROLL4           ENTRY SO ROLL IT IN
+0178A F0F8 BD F120          JSR     DYSCOD          CONVERT TO 7-SEG
+0179A F0FB 86 03            LDAA    #%00000011      BLANK LAST 2 DIGITS
+0180A F0FD 7E F195          JMP     CLRDS
+0181                *
+0182A F100 FE E43F  UFNK    LDX     FNCPNT          POINT AT USER FUNCTION TABLE
+0183A F103 20 03            BRA     HASH
+0184                *
+0185A F105 CE F110  FUNKY   LDX     #SYSFNC         POINT AT SYSTEM FUNCTION TBL
+0186A F108 48       HASH    ASLA                    2 BYTES PER ENTRY
+0187A F109 BD F183          JSR     ADDAX           DEVELOP POINTER
+0188A F10C EE 00            LDX     0,X             GET JMP ADDR
+0189A F10E 6E 00            JMP     0,X             ** GO THERE **
+0190                *
+0191A F110 F1F6     SYSFNC  FDB     MEMBEG          'MD'
+0192A F112 F024             FDB     PROMPT          'EX'
+0193A F114 F2CA             FDB     REGBEG          'RD'
+0194A F116 F6F3             FDB     GO              'GO'
+0195A F118 F4C5             FDB     FSET            'FS'
+0196A F11A F4D1             FDB     FCLR            'FC'
+0197A F11C F4D7             FDB     TAPBEG          'P/L'
+0198A F11E F388             FDB     BRKBEG          'T/B'
+0204                ******************************************************************************
+0205                *
+0206                * MISC    MISC ROUTINES
+0207                *
+0208                ******************************************************************************
+0209                * DECODE HEX TO 7-SEGMENT
+0210                *
+0211A F120 36       DYSCOD  PSHA                    SAVE REGS
+0212A F121 37               PSHB
+0213A F122 FF E426          STX     XSAV1
+0214A F125 CE E42C          LDX     #HEXBUF         POINT AT HEX INFO
+0215A F128 A6 00    LP01    LDAA    0,X             GET HEX BYTE
+0216A F12A 16               TAB                     MAKE EXTRA COPY
+0217A F12B 54               LSRB                    RIGHT JUSTIFY HIGH NIBBLE
+0218A F12C 54               LSRB
+0219A F12D 54               LSRB
+0220A F12E 54               LSRB                    HIGH ORDER DIGIT IN B-REG
+0221A F12F 84 0F            ANDA    #$0F            LOW ORDER DIGIT IN A-REG
+0222A F131 37               PSHB                    SAVE ON STACK
+0223A F132 36               PSHA
+0224A F133 08               INX                     NEXT HEX BYTE
+0225A F134 8C E42F          CPX     #HEXBUF+3       DONE ?
+0226A F137 26 EF            BNE     LP01            LOOP 3 TIMES
+0227A F139 CE E422          LDX     #DISBUF+5       LAST DISPLAY BUFFER DIGIT
+0228A F13C C6 05            LDAB    #5              LOOP INDEX
+0229A F13E FF E428  LP02    STX     XTMP1           SAVE TEMPORARILY
+0230A F141 CE F159          LDX     #DYSTBL         POINT AT LOOK-UP TABLE
+0231A F144 32               PULA                    GET A HEX DIGIT TO CONVERT
+0232A F145 BD F183          JSR     ADDAX           POINT AT 7-SEG EQUIV
+0233A F148 A6 00            LDAA    0,X             GET IT
+0234A F14A FE E428          LDX     XTMP1           RECOVER POINTER TO DISP BUFFER
+0235A F14D A7 00            STAA    0,X             STORE CONVERTED DIG
+0236A F14F 09               DEX                     NEXT DISPLAY POS
+0237A F150 5A               DECB                    LOOP INDEX
+0238A F151 2A EB            BPL     LP02            CONTINUE FOR 6 DIGITS
+0239A F153 FE E426          LDX     XSAV1           RECOVER ENTRY STATUS
+0240A F156 33               PULB
+0241A F157 32               PULA
+0242A F158 39               RTS                     ** RETURN **
+0243                *
+0244                *
+0245A F159 3F       DYSTBL  FCB     $3F             %00111111 '0'
+0246A F15A 06               FCB     $06             %00000110 '1'
+0247A F15B 5B               FCB     $5B             %01011011 '2'
+0248A F15C 4F               FCB     $4F             %01001111 '3'
+0249A F15D 66               FCB     $66             %01100110 '4'
+0250A F15E 6D               FCB     $6D             %01101101 '5'
+0251A F15F 7D               FCB     $7D             %01111101 '6'
+0252A F160 07               FCB     $07             %00000111 '7'
+0253A F161 7F               FCB     $7F             %01111111 '8'
+0254A F162 67               FCB     $67             %01100111 '9'
+0255A F163 77               FCB     $77             %01110111 'A'
+0256A F164 7C               FCB     $7C             %01111100 'B'
+0257A F165 39               FCB     $39             %00111001 'C'
+0258A F166 5E               FCB     $5E             %01011110 'D'
+0259A F167 79               FCB     $79             %01111001 'E'
+0260A F168 71               FCB     $71             %01110001 'F'
+0000                *
+0262                * DELAY SUBS
+0263                *
+0265A F169 FF E424  DLY25   STX     XSAVD           SAVE X ENTRY VALUE
+0266A F16C CE 0AEA          LDX     #2794           25 MS ENTRY POINT
+0267A F16F 20 0B            BRA     DLYLP
+0268A F171 FF E424  DLY1    STX     XSAVD           SAVE ENTRY VAL
+0269A F174 CE 006D          LDX     #109            1 MS COUNT
+0270A F177 20 03            BRA     DLYLP
+0271A F179 FF E424  DLYX    STX     XSAVD           REQUIRED FOR SIMILARITY TO DLY1
+0272A F17C 09       DLYLP   DEX
+0273A F17D 26 FD            BNE     DLYLP           LOOP TILL X=0
+0274A F17F FE E424          LDX     XSAVD           RECOVER ENTRY VALUE
+0275A F182 39               RTS                     ** RETURN **
+0276                *
+0277                * SUBROUTINE TO ADD X=X+A
+0278                *
+0279A F183 FF E424  ADDAX   STX     XSAVD           TO ALLOW CALCS
+0280A F186 BB E425          ADDA    XSAVD+1         ADD LOW BYTES
+0281A F189 B7 E425          STAA    XSAVD+1         UPDATE
+0282A F18C 24 03            BCC     ARND            IF NO CARRY YOU'RE DONE
+0283A F18E 7C E424          INC     XSAVD           ADD CARRY TO HIGH BYTE
+0284A F191 FE E424  ARND    LDX     XSAVD           RESULT TO X-REG
+0285A F194 39               RTS                     ** RETURN **
+0286                *
+0287                * CLEAR DISPLAY PER A-REG
+0288                *
+0289A F195 FF E426  CLRDS   STX     XSAV1           SAVE ENTRY VALUE
+0290A F198 CE E422          LDX     #DISBUF+5       RIGHTMOST DIGIT
+0291A F19B 44       CLRLP   LSRA
+0292A F19C 24 02            BCC     ARNCLR          IF BIT IN A-REG NOT SET
+0293A F19E 6F 00            CLR     0,X
+0294A F1A0 09       ARNCLR  DEX                     NEXT DISPLAY
+0295A F1A1 8C E41C          CPX     #DISBUF-1       DONE ?
+0296A F1A4 26 F5            BNE     CLRLP           CONTINUE 6 TIMES
+0297A F1A6 FE E426          LDX     XSAV1           RECOVER ENTRY VALUE
+0298A F1A9 39               RTS                     ** RETURN **
+0299                *
+0300A F1AA FF E426  ROLL2   STX     XSAV1           SAVE ENTRY VALUE
+0301A F1AD FE E42C          LDX     HEXBUF          ADDR TO ROLL
+0302A F1B0 7D E423          TST     ROLPAS          FIRST PASS ?
+0303A F1B3 27 07            BEQ     ARNCL2
+0304A F1B5 7F E423          CLR     ROLPAS          THIS WAS PASS 1
+0305A F1B8 6F 00            CLR     0,X             CLEAR LOC ON FIRST PASS
+0306A F1BA 20 08            BRA     R2OUT
+0307A F1BC 68 00    ARNCL2  ASL     0,X
+0308A F1BE 68 00            ASL     0,X
+0309A F1C0 68 00            ASL     0,X
+0310A F1C2 68 00            ASL     0,X             SHIFT ROLL BYTE 4 PLACES
+0311A F1C4 AA 00    R2OUT   ORAA    0,X             COMBINE NEW DATA
+0312A F1C6 A7 00            STAA    0,X             UPDATE LOC
+0313A F1C8 FE E426          LDX     XSAV1           RECOVER ENTRY VAL
+0314A F1CB 39               RTS                     ** RETURN **
+0316                *
+0317                * ROLL 4 HEX INTO HEXBUF
+0318                *
+0319A F1CC 37       ROLL4   PSHB                    SAVE ENTRY VALUES
+0320A F1CD 7D E423          TST     ROLPAS          PASS 1 ?
+0321A F1D0 27 0B            BEQ     ARNCL4          NO, CONTINUE
+0322A F1D2 7F E423          CLR     ROLPAS          YES, CLEAR FIRST PASS FLAG &
+0323A F1D5 7F E42C          CLR     HEXBUF          CLR FIRST 4 DIGITS ON FIRST PASS
+0324A F1D8 B7 E42D          STAA    HEXBUF+1        THEN PUT NEW DATA IN 4TH
+0325A F1DB 20 10            BRA     R4OUT
+0326A F1DD 48       ARNCL4  ASLA                    LEFT JUSTIFY NEW DIGIT
+0327A F1DE 48               ASLA
+0328A F1DF 48               ASLA
+0329A F1E0 48               ASLA
+0330A F1E1 C6 03            LDAB    #3              LOOP INDEX
+0331A F1E3 49       RO4LP   ROLA                    ROLLA INTO HEXBUF
+0332A F1E4 79 E42D          ROL     HEXBUF+1
+0333A F1E7 79 E42C          ROL     HEXBUF
+0334A F1EA 5A               DECB
+0335A F1EB 2A F6            BPL     RO4LP
+0336A F1ED 33       R4OUT   PULB                    RECOVER B-REG
+0337A F1EE 39               RTS                     ** RETURN **
+0338                *
+0339A F1EF 7F E41C  RDKEY   CLR     KYFLG           READ & ACKNOWLEDGE KEY
+0340A F1F2 B6 E41B          LDAA    KEY
+0341A F1F5 39               RTS
+0000                ******************************************************************************
+0344                *
+0345                * MEMCH - MEMORY CHANGE/DISPLAY/OFFSET ROUTINE
+0347                *
+0348                ******************************************************************************
+0349A F1F6 CE F205  MEMBEG  LDX     #MEMCH
+0350A F1F9 FF E419          STX     MNPTR           INIT MAIN POINTER
+0351A F1FC 7F E43E          CLR     FNCFL           SET FUNCTION FLAG TO ZERO
+0352A F1FF FE E42C          LDX     HEXBUF          POINT AT ADDR TO DISPLAY
+0353A F202 7E F2BA          JMP     NEWMEM          EXIT TO UPDATE DISPLAY
+0354                *
+0355A F205 7D E41C  MEMCH   TST     KYFLG           SEE IF ANY KEY PENDING
+0356A F208 26 01            BNE     MEMNOW
+0357A F20A 39               RTS                     ** RETURN **
+0358                *
+0359A F20B BD F1EF  MEMNOW  JSR     RDKEY           GET & ACKNOWLEDGE KEY
+0360A F20E FE E42C          LDX     HEXBUF          SAVES STEPS LATER
+0361A F211 F6 E43E          LDAB    FNCFL           SEE IF IN OFFSET MODE
+0362A F214 27 77            BEQ     NORMAL          (NOT OFFSET MODE)
+0363A F216 2B 53            BMI     CALDUN          IF OFFSET CALC FINISHED
+0364A F218 4D               TSTA                    CHECK KEY
+0365A F219 2B 0D            BMI     OFFUN           IF FUNCTION KEY
+0366A F21B BD F1CC          JSR     ROLL4           ENTER NUMBER KEY
+0367A F21E BD F120  OFFOUT  JSR     DYSCOD          CONVERT TO 7-SEG
+0368A F221 CE 0077  OFFEND  LDX     #$0077          "A"
+0369A F224 FF E421          STX     DISBUF+4        STORE TO LAST DIGITS
+0370A F227 39       OFFRET  RTS                     ** RETURN **
+0371                *
+0372A F228 81 83    OFFUN   CMPA    #$83            'GO' ?
+0373A F22A 26 FB            BNE     OFFRET          IF NOT; EXIT
+0374A F22C FE E42C          LDX     HEXBUF          GET DESTINATION OF BRANCH
+0375A F22F 09               DEX                     ADJ INSTEAD OF ADJ'ING THE SOURCE
+0376A F230 FF E42C          STX     HEXBUF          UPDATE
+0377A F233 B6 E42D          LDAA    HEXBUF+1        LOW BYTE OF DESTINATION
+0378A F236 F6 E42C          LDAB    HEXBUF          HI BYTE
+0379A F239 B0 E42B          SUBA    MEMSAV+1        SUBTRACT LOW BYTES
+0380A F23C F2 E42A          SBCB    MEMSAV          SUBTRACT W/ CARRY
+0381A F23F 4D               TSTA                    CHECH POLARITY OF LOW ORDER RESULT
+0382A F240 2A 01            BPL     ARNINC          IF LO POS DON'T INC HI
+0383A F242 5C               INCB
+0384A F243 5D       ARNINC  TSTB                    IF LOW WAS NEG INC HI $FF -> $00
+0385A F244 26 11            BNE     BADOFF          IF B NOW ZERO; OFFSET IS IN RANGE
+0386A F246 B7 E42E          STAA    HEXBUF+2        SAVE RESULT
+0387A F249 BD F120          JSR     DYSCOD          CONVERT TO 7-SEG
+0388A F24C 86 3C            LDAA    #%00111100      CLEAR FIRST 4 DISPLAYS
+0389A F24E BD F195          JSR     CLRDS
+0390A F251 86 80            LDAA    #$80
+0391A F253 B7 E43E          STAA    FNCFL           INDICATE CALC DONE; & OK
+0392A F256 39               RTS                     ** RETURN **
+0393                *
+0394A F257 CE BADO  BADOFF  LDX     #$BAD0
+0395A F25A FF E42C          STX     HEXBUF
+0396A F25D BD F120          JSR     DYSCOD          WRITE "BAD" IN FIRST 3 DISPLAYS
+0397A F260 86 07            LDAA    #%00000111
+0398A F262 BD F195          JSR     CLRDS           CLEAR UNUSED DIGITS
+0399A F265 86 FF            LDAA    #$FF
+0400A F267 B7 E43E          STAA    FNCFL           INDICATE OFFSET NOT VALID
+0401A F26A 39               RTS                     ** RETURN **
+0402                *
+0403A F26B 5C       CALDUN  INCB                    IF IT WAS $FF IT'S NOW 0
+0404A F26C 27 13            BEQ     BADCAL          OFFSET WAS BAD
+0405A F26E FE E42A          LDX     MEMSAV          RECOVER MEM ADDR
+0406A F271 81 85            CMPA    #$85            FUNCTION CLEAR KEY ?
+0407A F273 27 13            BEQ     MEMBAK          YES, DONT SAVE OFFSET
+0408A F275 81 83            CMPA    #$83            'GO' ?
+0409A F277 26 AE            BNE     OFFRET          'GO' IS ONLY VALID KEY HERE
+0410A F279 B6 E42E          LDAA    HEXBUF+2        GET CALC'D OFFSET
+0411A F27C A7 00            STAA    0,X             STORE TO MEM
+0412A F27E 08               INX                     ADV TO NEXT MEM ADDR
+0413A F27F 20 07            BRA     MEMBAK          BACK TO MEM CHANGE
+0414                *
+0415A F281 81 80    BADCAL  CMPA    #$80            'MD' ?
+0416A F283 26 A2            BNE     OFFRET          'MD' IS THE ONLY VALID KEY HERE
+0417A F285 FE E42A          LDX     MEMSAV          RECOVER MEM ADDRESS
+0418A F288 7F E43E  MEMBAK  CLR     FNCFL           SIGNAL NOT IN OFFSET MODE
+0419A F28B 20 2D            BRA     NEWMEM          RE-ENTER MEM CHANGE
+0420                *
+0421A F28D 4D       NORMAL  TSTA                    SET COND CODES
+0422A F28E 2A 25            BPL     NUM             IF NUMBER KEY
+0423A F290 81 80            CMPA    #$80            'MD' ?
+0424A F292 26 03            BNE     NXM1            NO, CHECK FOR "GO"
+0425A F294 09               DEX                     YES, BACK UP
+0426A F295 20 23            BRA     NEWMEM
+0427                *
+0428A F297 81 83    NXM1    CMPA    #$83            'GO' ?
+0429A F299 26 03            BNE     NXM2            NO, CHECK FOR "FS"
+0430A F29B 08               INX                     YES, ADVANCE
+0431A F29C 20 1C            BRA     NEWMEM
+0432A F29E 81 84    NXM2    CMPA    #$84            'FS' ?
+0433A F2A0 26 1D            BNE     MEMOUT          NO MORE VALID KEYS
+0434A F2A2 86 3F            LDAA    #%00111111
+0435A F2A4 BD F195          JSR     CLRDS
+0436A F2A7 86 01            LDAA    #1
+0437A F2A9 B7 E43E          STAA    FNCFL           SET OFFSET MODE
+0438A F2AC B7 E423          STAA    ROLPAS          SET FIRST PASS
+0439A F2AF FF E42A          STX     MEMSAV          SAVE MEM CHG POINTER
+0440A F2B2 7E F221          JMP     OFFEND
+0441                *
+0442A F2B5 BD F1AA  NUM     JSR     ROLL2           ENTER NEW DIGIT
+0443A F2B8 20 05            BRA     MEMOUT          DON'T SET FIRST PASS
+0444                *
+0445A F2BA 86 01    NEWMEM  LDAA    #1
+0446A F2BC B7 E423          STAA    ROLPAS          SET FIRST PASS FLAG
+0447                *
+0448A F2BF A6 00    MEMOUT  LDAA    0,X             GET DATA TO DISPLAY
+0449A F2C1 B7 E42E          STAA    HEXBUF+2        UPDATE HEX BUFFER
+0450A F2C4 FF E42C          STX     HEXBUF          UPDATE ADDR
+0451A F2C7 7E F120          JMP     DYSCOD          CONV TO 7-SEG
+0452                ******************************************************************************
+0456                *
+0458                * REGDIS  REGISTER DISPLAY/CHANGE ROUTINE
+0459                *
+0460                ******************************************************************************
+0462A F2CA 7D E43E  REGBEG  TST     FNCFL           SEE IF IN VERIFY
+0463A F2CD 27 06            BEQ     NOTVRF
+0464A F2CF 7F E43E          CLR     FNCFL           SIGNAL VERIFY
+0465A F2D2 7E F4DC          JMP     LDTAP           GO VERIFY TAPE
+0466A F2D5 CE F2EE  NOTVRF  LDX     #REGDIS         INIT MAIN POINTER
+0467A F2D8 FF E419          STX     MNPTR
+0468A F2DB CE F0BB          LDX     #PUT            SET SO RTS WILL BE TO PUT
+0469A F2DE FF E47D          STX     STKTOP-1
+0470A F2E1 8E E47C          LDS     #STKTOP-2       INIT STACKPOINTER
+0471A F2E4 7F E441          CLR     REGNO           INIT REG # = UPC
+0472A F2E7 86 01            LDAA    #1              INDICATE FIRST PASS
+0473A F2E9 B7 E423          STAA    ROLPAS
+0474A F2EC 20 40            BRA     REGOUT          TO UPDATE DISPLAY
+0475                *
+0476A F2EE 7D E41C  REGDIS  TST     KYFLG           SEE IF ANY KEY PENDING
+0477A F2F1 26 01            BNE     REGNOW
+0478A F2F3 39               RTS                     ** RETURN ** NO KEY
+0479                *
+0480A F2F4 BD F1EF  REGNOW  JSR     RDKEY           GET & ACKNOWLEDGE KEY
+0481A F2F7 2B 05            BMI     REGFNC          IF FUNCTION KEY
+0482A F2F9 BD F1CC          JSR     ROLL4
+0483A F2FC 20 30            BRA     REGOUT          UPDATE DISPLAY & EXIT
+0484                *
+0485A F2FE 81 80    REGFNC  CMPA    #$80            'MD' ?
+0486A F300 26 0D            BNE     NXR1
+0487A F302 B6 E441          LDAA    REGNO
+0488A F305 4A               DECA
+0489A F306 2A 02            BPL     ARNR1
+0490A F308 86 05            LDAA    #5              WRAP AROUND
+0491A F30A B7 E441  ARNR1   STAA    REGNO           UPDATE
+0492A F30D 20 10            BRA     NEWREG          SET UP NEW REG ON EXIT
+0493                *
+0494A F30F 81 83    NXR1    CMPA    #$83            'GO'
+0495A F311 26 11            BNE     RUNONE          IGNORE INVALID ENTRY
+0496A F313 B6 E441          LDAA    REGNO
+0497A F316 4C               INCA
+0498A F317 81 06            CMPA    #6              PAST ?
+0499A F319 26 01            BNE     ARNR2
+0500A F31B 4F               CLRA                    WRAP AROUND
+0501A F31C B7 E441  ARNR2   STAA    REGNO           UPDATE
+0502A F31F 86 01    NEWREG  LDAA    #1
+0503A F321 B7 E423          STAA    ROLPAS
+0504                *
+0505A F324 81 87    RUNONE  CMPA    #$87            'T/B' KEY ?
+0506A F326 26 06            BNE     REGOUT          NO, RETURN
+0507A F328 CE F2CA          LDX     #REGBEG         YES, SET UP RETURN ADDR
+0508A F32B 7E F701          JMP     ROI
+0509                *
+0510A F32E B6 E441  REGOUT  LDAA    REGNO
+0511A F331 48               ASLA
+0512A F332 48               ASLA                    4-BYTES PER BLOCK ENTRY
+0513A F333 CE F370          LDX     #REGTBL         TOP OF INFO TABLE
+0514A F336 BD F183          JSR     ADDAX           POINT AT TABLE ENTRY
+0515A F339 A6 03            LDAA    3,X             GET 7-SEG INFO
+0516A F33B 36               PSHA                    SAVE ON STACK
+0517A F33C A6 02            LDAA    2,X
+0518A F33E 36               PSHA
+0519A F33F EE 00            LDX     0,X             GET ADDR OF DESIRED REG
+0520A F341 7D E423          TST     ROLPAS          SEE IF NEW REG
+0521A F344 27 0A            BEQ     NOTNEW
+0522A F346 A6 00            LDAA    0,X             STORE CURRENT VAL TO DISPLAY
+0523A F348 B7 E42C          STAA    HEXBUF
+0524A F34B A6 01            LDAA    1,X
+0525A F34D B7 E42D          STAA    HEXBUF+1
+0526                *
+0527A F350 BD F120  NOTNEW  JSR     DYSCOD          TO CONVERT TO 7-SEG
+0528A F353 32               PULA                    RECOVER DISPLAY CODES
+0529A F354 B7 E421          STAA    DISBUF+4        & STORE TO DISP BUFFER
+0530A F357 32               PULA
+0531A F358 B7 E422          STAA    DISBUF+5
+0532A F35B 2A 08            BPL     ARNR3
+0533A F35D 7F E41D          CLR     DISBUF          CLEAR UNUSED DISPLAYS
+0534A F360 7F E41E          CLR     DISBUF+1
+0535A F363 20 05            BRA     ONLY1
+0536A F365 B6 E42C  ARNR3   LDAA    HEXBUF          UPDATE HIGH OF PSEUDO REG
+0537A F368 A7 00            STAA    0,X
+0538A F36A B6 E42D  ONLY1   LDAA    HEXBUF+1        UPDATE LOW BYTE
+0539A F36D A7 01            STAA    1,X
+0540A F36F 39               RTS                     ** RETURN **
+0541                *
+0542                *
+0543A F370 E436     REGTBL  FDB     UPC
+0544A F372 73 39            FCB     %01110011,%00111001
+0545                *
+0546A F374 E432             FDB     UA-1
+0547A F376 00 77            FCB     %00000000,%11110111
+0548                *
+0549A F378 E431             FDB     UB-1
+0550A F37A 00 7C            FCB     %00000000,%11111100
+0551                *
+0552A F37C E434             FDB     UX
+0553A F37E 06 5E            FCB     %00000110,%01011110
+0554                *
+0555A F380 E42F             FDB     USP
+0556A F382 6D 73            FCB     %01101101,%01110011
+0557                *
+0558A F384 E430             FDB     UCC-1
+0559A F386 39 39            FCB     %00111001,%10111001
+0560                ******************************************************************************
+0564                *
+0565                * BRKBEG  BREAKPOINT EDITOR
+0566                *
+0567                ******************************************************************************
+0569A F388 7D E43E  BRKBEG  TST     FNCFL           FUNCTION FLAG SET ?
+0570A F38B 26 01            BNE     BRKEDT          YES, EDIT BREAKPOINTS
+0571A F38D 39               RTS                     NO, TAKE NO ACTION
+0572A F38E CE F39C  BRKEDT  LDX     #BRKPNT         SET MNPTR WITH BREAKPOINT ROUTINE
+0573A F391 FF E419          STX     MNPTR
+0574A F394 86 01            LDAA    #$01            SET UP FOR ADDR INPUT
+0575A F396 B7 E423          STAA    ROLPAS
+0576A F399 7E F3C0          JMP     DISBRK          DISPLAY NEXT BKPT
+0577A F39C 7D E41C  BRKPNT  TST     KYFLG           KEY PENDING ?
+0578A F39F 26 01            BNE     BRKTST          YES, DECODE KEY ?
+0579A F3A1 39               RTS                     NO, RETURN TO PUT
+0580A F3A2 BD F1EF  BRKTST  JSR     RDKEY           GET & ACKNOWLEDGE KEY
+0581A F3A5 81 0F            CMPA    #$0F            HEX ?
+0582A F3A7 22 06            BHI     NOTHEX          NO, CHECK FOR FUNCTION
+0583A F3A9 BD F1CC          JSR     ROLL4           YES, ROLL INTO HEXBUF
+0584A F3AC 7E F120          JMP     DYSCOD          DISPLAY & RETURN TO PUT
+0585A F3AF 81 84    NOTHEX  CMPA    #$84            FS KEY ?
+0586A F3B1 26 02            BNE     CKFC            NO, TRY FC
+0587A F3B3 20 3C            BRA     BKTOTB          YES, ENTER AS BKPT & RETURN
+0588A F3B5 81 85    CKFC    CMPA    #$85            FC KEY ?
+0589A F3B7 26 03            BNE     CKGO            NO, CHECK FOR GO
+0590A F3B9 7E F42E          JMP     BKFMTB          YES, REMOVE A BKPT
+0591A F3BC 81 83    CKGO    CMPA    #$83            GO KEY ?
+0592A F3BE 26 30            BNE     DISDUN          NO, RETURN
+0594                *
+0593                * DISBRK  DISPLAY NEXT BREAKPOINT
+0594                *
+0596A F3C0 B6 E444  DISBRK  LDAA    BRKNO           GET INTO HEXBUF
+0597A F3C3 B7 E42E          STAA    HEXBUF+2        ANY BREAKPOINTS ?
+0598A F3C6 27 1B            BEQ     BACK            NO, RETURN
+0599A F3C8 FE E442          LDX     BKPNTR          YES, DISPLAY NEXT ONE
+0600A F3CB 08       BKLOOP  INX
+0601A F3CC 08               INX
+0602A F3CD 08               INX
+0603A F3CE 08               INX
+0604A F3CF 8C E459          CPX     #BRKEND         END OF TAB
+0605A F3D2 26 03            BNE     NOTEND          NO, GO TEST FOR BKPT
+0606A F3D4 CE E445          LDX     #BRKTAB         YES, WRAP AROUND
+0607A F3D7 6D 03    NOTEND  TST     3,X             BREAKPOINT ?
+0608A F3D9 27 F0            BEQ     BKLOOP          NO, TRY NEXT LOC
+0609A F3DB FF E442          STX     BKPNTR          YES, MOVE POINTER
+0610A F3DE EE 00            LDX     0,X             GET BKPT ADDR
+0611A F3E0 FF E42C          STX     HEXBUF          & DISPLAY IT
+0612A F3E3 BD F120  BACK    JSR     DYSCOD
+0613A F3E6 7D E444          TST     BRKNO           ANY BREAKPOINTS ?
+0614A F3E9 26 05            BNE     DISDUN          YES, RETURN
+0615A F3EB 86 FE            LDAA    #$FE            MASK ALL BUT LSD
+0616A F3ED BD F195          JSR     CLRDS
+0617A F3F0 39       DISDUN  RTS                     RETURN TO PUT
+0000                *
+0619                * BKTOTB-ENTER A BREAKPOINT FROM HEXBUF INTO
+0620                *        THE TABLE & UPDATE BRKNO
+0621                *
+0623A F3F1 BD F4A0  BKTOTB  JSR     FNDBRK          BREAKPOINT EXIST?
+0624A F3F4 25 32            BCS     FULL            YES, RETURN
+0625A F3F6 8D 46            BSR     BKNO            FIND OPEN SPACE
+0626A F3F8 B6 E444          LDAA    BRKNO           GET # OF BREAKPOINTS
+0627A F3FB 81 05            CMPA    #$05            FULL ?
+0628A F3FD 2C 29            BGE     FULL            YES
+0629                * CHECK FOR RAM
+0630A F3FF FE E42C          LDX     HEXBUF          CHECK FOR RAM
+0631A F402 A6 00            LDAA    0,X
+0632A F404 43               COMA
+0633A F405 63 00            COM     0,X
+0634A F407 A1 00            CMPA    0,X             RAM ?
+0635A F409 26 1D            BNE     FULL            NO RETURN
+0636A F40B 43               COMA                    YES, RESTORE DATA
+0637A F40C A7 00            STAA    0,X
+0638                * ENTER BKPT INTO TABLE
+0639A F40E FE E442          LDX     BKPNTR          POINT INTO BREAKPOINT TAB
+0640A F411 A7 02            STAA    2,X             SAV OPCODE
+0641A F413 B6 E42C          LDAA    HEXBUF          GET OP CODE ADDR
+0642A F416 F6 E42D          LDAB    HEXBUF+1
+0643A F419 A7 00            STAA    0,X             INSERT BREAKPOINT
+0644A F41B E7 01            STAB    1,X
+0645A F41D 7C E444          INC     BRKNO           COUNT BREAKPOINT
+0646A F420 6C 03            INC     3,X             FLAG BREAKPOINT
+0647A F422 7C E42E          INC     HEXBUF+2        UPDATE BKPT NO.
+0648A F425 BD F120          JSR     DYSCOD
+0649A F428 86 01    FULL    LDAA    #$01            RESET ROLPAS
+0650A F42A B7 E423          STAA    ROLPAS
+0651A F42D 39               RTS
+0000                *
+0652                * BKFMTB - REMOVE A BREAKPOINT FROM BUFFER
+0653                *          UPDATE BRKNO & RETURN
+0654                *
+0655
+0656A F42E 8D 70    BKFMTB  BSR     FNDBRK          BKPT (DISBUF) IN TABLE ?
+0657A F430 24 8E            BCC     DISBRK          NO RETURN
+0658A F432 FE E442          LDX     BKPNTR          YES, GET ITS ADDR & REMOVE IT.
+0659A F435 6F 03            CLR     3,X
+0660A F437 6F 02            CLR     2,X             REMOVE OP CODE
+0661A F439 7A E444          DEC     BRKNO           UPDATE COUNT
+0662A F43C 20 82            BRA     DISBRK          DISPLAY BKPT & RETURN
+0663                *
+0664                * BKNO - FIND NUMBER OF BREAKPOINTS, UPDATE BRKNO
+0665                *        & PUT ADDR OF LAST OPEN SPACE INTO BKPNTR
+0666                *
+0667A F43E 7F E444  BKNO    CLR     BRKNO
+0668A F441 CE E445          LDX     #BRKTAB
+0669A F444 6D 03    BKLOP   TST     3,X             BREAKPOINT HERE ?
+0670A F446 27 05            BEQ     NEXT1           NO, TRY NEXT ENTRY
+0671A F448 7C E444          INC     BRKNO           YES, COUNT IT
+0672A F44B 20 03            BRA     ISBKPT          SO DONT SAVE ADDR
+0673A F44D FF E442  NEXT1   STX     BKPNTR          & SAVE ADDR
+0674A F450 08       ISBKPT  INX                     POINT TO NEXT ENTRY
+0675A F451 08               INX
+0676A F452 08               INX
+0677A F453 08               INX
+0678A F454 8C E459          CPX     #BRKEND         DONE ?
+0679A F457 26 EB            BNE     BKLOP           NO, CONTINUE
+0680A F459 86 01            LDAA    #$01            YES
+0681A F45B B7 E423          STAA    ROLPAS          RESET ROLPAS
+0682A F45E 39               RTS
+0683                ******************************************************************************
+0684                *
+0685                * INBKS - INSERT BREAKPOINTS FROM TABLE TO MEM
+0686                *
+0687                ******************************************************************************
+0688A F45F 7D E444  INBKS   TST     BRKNO           BREAKPOINTS ?
+0689A F462 27 20            BEQ     NOBPT           NO, RETURN
+0690A F464 CE E445          LDX     #BRKTAB         YES, INSTALL'EM
+0691A F467 6D 03    CKBKPT  TST     3,X             BREAKPOINT ?
+0692A F469 27 10            BEQ     NEXT2           NO, TRY NEXT ENTRY
+0693                * INSTALL THE BREAKPOINT
+0694A F46B FF E442          STX     BKPNTR          SAVE X
+0695A F46E 86 3F            LDAA    #$3F            SWI
+0696A F470 EE 00            LDX     0,X             GET ADDR
+0697A F472 E6 00            LDAB    0,X             GET OP CODE
+0698A F474 A7 00            STAA    0,X             STORE SWI
+0699A F476 FE E442          LDX     BKPNTR          RESTORE X
+0700A F479 E7 02            STAB    2,X             SAVE OPCODE
+0701                * NEXT ENTRY
+0702A F47B 08       NEXT2   INX
+0703A F47C 08               INX
+0704A F47D 08               INX
+0705A F47E 08               INX
+0706A F47F 8C E459          CPX     #BRKEND         DONE ?
+0707A F482 26 E3            BNE     CKBKPT          NO, CONTINUE
+0708A F484 39       NOBPT   RTS
+0709                ******************************************************************************
+0710                *
+0711                * OUTBKS - REMOVE BREAKPOINTS FROM MEM
+0712                *
+0713                ******************************************************************************
+0714A F485 CE E445  OUTBKS  LDX     #BRKTAB         POINT TO BREAKPOINT TAB
+0715A F488 A6 02    REMOV1  LDAA    2,X             OP CODE ?
+0716A F48A 27 0A            BEQ     NEXT3           NO, TRY NEXT ENTRY
+0717                * REMOVE BREAKPOINT FROM RAM
+0718A F48C FF E442          STX     BKPNTR          SAVE X
+0719A F48F EE 00            LDX     0,X             GET MEM ADDR
+0720A F491 A7 00            STAA    0,X             INSERT OPCODE
+0721A F493 FE E442          LDX     BKPNTR          RESTORE X
+0722                * NEXT ENTRY
+0723A F496 08       NEXT3   INX
+0724A F497 08               INX
+0725A F498 08               INX
+0726A F499 08               INX
+0727A F49A 8C E459          CPX     #BRKEND         DONE ?
+0728A F49D 26 E9            BNE     REMOV1          NO, CONTINUE
+0729A F49F 39               RTS                     YES, RETURN
+0000                *
+0731                * FIND BREAKPOINT (HEXBUF) IN BRKTAB
+0732                * FDBRK   BKPNTR POINTS AT BREAKPOINT & CARRY
+0733                *         IS SET IF BREKPOINT EXISTS, ELSE C IS
+0734                *
+0736A F4A0 B6 E42C  FNDBRK  LDAA    HEXBUF          BREAKPOINT MSB
+0737A F4A3 F6 E42D          LDAB    HEXBUF+1        BREAKPOINT LSB
+0738A F4A6 CE E445          LDX     #BRKTAB         BREAKPOINT TAB
+0739A F4A9 A1 00    BRKLOP  CMPA    0,X             MATCH ?
+0740A F4AB 27 0B            BEQ     CKLSB           YES
+0741A F4AD 08       NEXT    INX                     NO POINT TO NEXT
+0742A F4AE 08               INX
+0743A F4AF 08               INX
+0744A F4B0 08               INX
+0745A F4B1 8C E459          CPX     #BRKEND         DONE ?
+0746A F4B4 26 F3            BNE     BRKLOP          NO, CONTINUE
+0747A F4B6 0C               CLC                     YES, BUT NO BKPT
+0748A F4B7 39               RTS
+0749A F4B8 E1 01    CKLSB   CMPB    1,X             MATCH ?
+0750A F4BA 26 F1            BNE     NEXT            NO, TRY NEXT ENTRY
+0751A F4BC 6D 03            TST     3,X             BREAKPOINT ACTIVE ?
+0752A F4BE 27 ED            BEQ     NEXT            NO, TRY AGAIN
+0753A F4C0 0D               SEC                     YES, FOUND IT
+0754A F4C1 FF E442          STX     BKPNTR          SAVE ADDR
+0755A F4C4 39               RTS
+0758                ******************************************************************************
+0759                *
+0760                * FSET - SET FUNCTION FLAG & DISPLAY "FS"
+0761                *
+0762                ******************************************************************************
+0763A F4C5 86 01    FSET    LDAA    #$01            TO SET FUNCTION FLAG
+0764A F4C7 CE 716D          LDX     #$716D          CODE FOR 'FS'
+0765A F4CA B7 E43E  FOUT    STAA    FNCFL
+0766A F4CD FF E421          STX     DISBUF+4
+0767A F4D0 39               RTS                     RETURN TO PUT
+0768                ******************************************************************************
+0770                *
+0771                * FCLR - CLEAR FUNCTION FLAG & LAST 2 DIGITS
+0772                *
+0000                ******************************************************************************
+0773A F4D1 4F       FCLR    CLRA                    TO CLEAR FUNCTION FLAG
+0774A F4D2 CE 0000          LDX     #$0000          TO CLEARLAST 2 DIGITS
+0775A F4D5 20 F3            BRA     FOUT
+0778                ******************************************************************************
+0000                *
+0779                * TAPES - SOFTWARE CASSETTE TAPE INTERFACE
+0780                *
+0781                ******************************************************************************
+0782A F4D7 7D E43E  TAPBEG  TST     FNCFL           SEE IF PUNCH OR LOAD
+0783A F4DA 27 06            BEQ     PCH
+0784A F4DC BD F69C  LDTAP   JSR     LOAD            DO LOAD (OR VERF)
+0785A F4DF 7E F024          JMP     PROMPT          WHEN DONE
+0786                *
+0787A F4E2 CE F4EC  PCH     LDX     #BEGEND         POINT AT BEGEND ROUTINE
+0788A F4E5 FF E419          STX     MNPTR           ACTIVATE
+0789A F4E8 86 BB            LDAA    #$BB
+0790A F4EA 20 1D            BRA     CONOUT          DISPLAY BB IN LAST DISPLAYS
+0791                *
+0792A F4EC 7D E41C  BEGEND  TST     KYFLG           SEE IF KEY PENDING
+0793A F4EF 26 01            BNE     ADNOW
+0794A F4F1 39               RTS                     ** RETURN ** NO KEY
+0795                *
+0796A F4F2 BD F1EF  ADNOW   JSR     RDKEY           READ & ACKNOWLEDGE KEY
+0797A F4F5 2B 05            BMI     FUNK            FUNCTION KEY
+0798A F4F7 BD F1CC          JSR     ROLL4           ENTER NEW NUMBER
+0799A F4FA 20 16            BRA     DYSOUT          CONVERT TO 7-SEG & LEAVE
+0800                *
+0801A F4FC 86 EE    FUNK    LDAA    #$EE
+0802A F4FE B1 E42E          CMPA    HEXBUF+2        +2 END ADDR DONE ?
+0803A F501 27 12            BEQ     DOPCH           GO DO PUNCH
+0804A F503 FE E42C          LDX     HEXBUF          SAVE ENTERED ADDR
+0805A F506 FF E460          STX     BEGAD
+0806A F509 B7 E42E  CONOUT  STAA    HEXBUF+2        'EE' OR 'BB' TO LAST DISPLAYS
+0807A F50C 7F E42C          CLR     HEXBUF          CLEAR FIRST FOUR NIBBLES
+0808A F50F 7F E42D          CLR     HEXBUF+1
+0809A F512 7E F120  DYSOUT  JMP     DYSCOD          CONV & RETURN
+0810                *
+0811A F515 FE E42C  DOPCH   LDX     HEXBUF          SAVE ENTERED ADDR
+0812A F518 FF E462          STX     ENDAD
+0813A F51B BD F630          JSR     PUNCH           PUNCH TAPE
+0814A F51E 7E F024          JMP     PROMPT          WHEN DONE
+0817                ******************************************************************************
+0818                *
+0819                * FEDGE - ROUTINE TO LOCATE AN EDGE (POS OR NEG)
+0820                *         AND DETRMINE DISTANCE TO IT (TIME)
+0821                *         EXECUTION TIME TUNED
+0822                *
+0824                ******************************************************************************
+0825A F521 86 05    FEDGE   LDAA    #5              2 START COUNT FIXED (-1)
+0826A F523 F6 E484          LDAB    PIADP           4 CLEAR INTERRUPT
+0827A F526 01               NOP                     2 DELAY
+0828A F527 4C       LOOPF   INCA                    2 DURATION COUNT IN A-REG
+0829A F528 F6 E485        LDAB    PIACR           4 CHECK FOR EDGE FOUND
+0830A F52B 2A FA            BPL     LOOPF           4 IF NOT; KEEP LOOKING
+0831A F52D C8 02            EORB    #%00000010      2 INVERT EDGE SENSE CONTROL
+0832A F52F F7 E485          STAB    PIACR           5 PIA LOOKS FOR OTHER EDGE
+0833A F532 39               RTS                     5 **RETURN**
+0000                ******************************************************************************
+0834                *
+0835                * TIN - READ 1 BYTE FROM TAPE
+0836                *       TIME TUNED
+0837                *
+0838                ******************************************************************************
+0840A F533 86 FF    TIN     LDAA    #$FF            2
+0841A F535 B7 E459          STAA    BYTE            5 INITIALIZE BYTE
+0842A F538 7F E45A          CLR     CYCNT           6
+0843A F53B 7F E45B          CLR     CYCNT+1         6 INIT BIT-TIME COUNT
+0844A F53E 7F E45C          CLR     GOOD1S          6 INIT LOGIC SENSE
+0845A F541 8D DE            BSR     FEDGE           [22/21+-5] SYNC TO AN EDGE
+0846A F543 7D F543          TST     *               6 DELAY
+0847A F546 7D F546  NOTSH   TST     *               6 DELAY
+0848A F549 B7 E45D          STAA    OLD             5 SAVE LAST COUNT
+0849A F54C 8D D3            BSR     FEDGE           [22/21+-5] MEASURE TO NEXT EDGE
+0850A F54E 81 1B            CMPA    #27             2 <1.5 SHORT HALF ?
+0851A F550 2C F4            BGE     NOTSH           4 MUST FIND SHORT FIRST
+0852A F552 B7 E45D  LOOPS   STAA    OLD             5 SAVE LAST COUNT
+0853A F555 8D CA            BSR     FEDGE           [22/21+-5] MEASURE TO NEXT
+0854A F557 16               TAB                     2 MAKE EXTRA COPY
+0855A F558 FB E45D          ADDB    OLD             4 SUM OF LAST 2
+0856A F55B C1 2B            CMPB    #43             2 >2.33 NOM. SHORTS?
+0857A F55D 2F F3            BLE     LOOPS           4 KEEP LOOKING FOR LONG
+0858                *
+0859                * EDGE SENSE SET-UP TO SENSE TRAILING EDGE OF CYCLES
+0860                * & YOU ARE IN THE MIDDLE OF THE FIRST LONG CYCLE
+0861                *
+0862A F55F 7E F562          JMP     *+3             3 DELAY
+0863A F562 F6 E484          LDAB    PIADP           4 CLEAR INTERRUPT FLAG
+0864A F565 8B 05            ADDA    #5              2 COMPENSATE FOR PROCESSING
+0865A F567 20 10            BRA     SYNCIN          4 BRANCH INTO COUNT LOOP
+0866A F569 86 00    LPOUT   LDAA    #0              2 INIT BIT-TIME COUNT
+0867A F56B 20 00            BRA     LPMID           4 DELAY
+0868A F56D 7F E45A  LPMID   CLR     CYCNT           6 ESTABLISH BIT-TIME COUNT
+0869A F570 B7 E45B          STAA    CYCNT+1         5
+0870A F573 7F E45C          CLR     GOOD1S          6 INIT LOGIC SENSE
+0871A F576 86 DA    LPIN    LDAA    #10             2 FIXED TIME (-1)= INIT COUNT
+0872A F578 4C       LOOP1   INCA                    2 A-REG HOLDS DURATION COUNT
+0873A F579 F6 E485  SYNCIN  LDAB    PIACR           4 EDGE YET?
+0874A F57C 2A FA            BPL     LOOP1           4 IF NOT; KEEP LOOKING
+0875A F57E F6 E484          LDAB    PIADP           4 CLEAR INTERRUPT FLAG
+0876A F581 7D F581          TST     *               6 DELAY TO MAKE PASS TIME...
+0877A F584 01               NOP                     2 EVEN MULTIPLE OF LOOP TIME
+0878A F585 81 34            CMPA    #52             2 <1.4 SHORT ?
+0879A F587 2D 05            BLT     SHRT            4
+0880A F589 7C E45C          INC     GOOD1S          6 GOOD1S POS MEANS 0
+0881A F58C 20 05            BRA     WITHIN          4
+0882A F58E 7A E45C  SHRT    DEC     GOOD1S          6 GOOD1S NEG MEANS 1
+0883A F591 20 00            BRA     WITHIN          4 DELAY
+0884A F593 F6 E45A  WITHIN  LDAB    CYCNT           4 HIGH BYTE
+0885A F596 BB E45B          ADDA    CYCNT+1         4 ADD CURRENT TO BIT-TIME COUNT
+0886A F599 B7 E45B          STAA    CYCNT+1         5 UPDATE
+0887A F59C C9 00            ADCB    #0              2 ADD IN CARRY
+0888A F59E F7 E45A          STAB    CYCNT           5 UPDATE HIGH BYTE
+0889A F5A1 26 03            BNE     CHKOVR          4 IF CARRY; BIT MAY BE OVER
+0890A F5A3 01               NOP                     2 DELAY
+0891A F5A4 20 04            BRA     NOTOVR          4 BIT NOT OVER
+0892A F5A6 81 17    CHKOVR  CMPA    #23             2 (279-256)
+0893A F5A8 2C 0A            BGE     BITOVR          4 BIT-TIME EXPIRED
+0894A F5AA C6 05    NOTOVR  LDAB    #5              2 [38]
+0895A F5AC 5A               DECB                    2
+0896A F5AD 2A FD            BPL     *-1             4
+0897A F5AF 7E F5B2          JMP     *+3             3
+0898A F5B2 20 C2            BRA     LPIN            4
+0000                *
+0899                * END OF A BIT-TIME
+0901                *
+0902A F5B4 78 E45C  BITOVR  ASL     GOOD1S          6 LOGIC SENSE TO CARRY
+0903A F5B7 76 E459          ROR     BYTE            6 SHIFT NEW BIT INTO BYTE
+0904A F5BA 24 08            BCC     TINDUN          4 DONE WHEN START FALLS OUT
+0905A F5BC 81 5D            CMPA    #93             2 >2.5 NOM. SHORTS ?
+0906A F5BE 2D A9            BLT     LPOUT           4 NO; BIT-TIME STARTS AT 0
+0907A F5C0 86 24            LDAA    #36             2 YES; TRY MAINTAIN FRAMING
+0908A F5C2 20 A9            BRA     LPMID           4 NEXT BIT-TIME
+0000                *
+0909                * DATA BYTE READ; CLEAN-UP AND LEAVE
+0910                *
+0912A F5C4 B6 E459  TINDUN  LDAA    BYTE            4 GET CURRENT BYTE
+0913A F5C7 BB E45E          ADDA    CHKSM           4 ADD TO CHECKSUM
+0914A F5CA B7 E45E          STAA    CHKSM           5 UPDATE CHECKSUM
+0915A F5CD B6 E459          LDAA    BYTE            4 GET RECEIVED DATA IN A-REG
+0916A F5D0 39               RTS                     5 ** RETURN **
+0918                ******************************************************************************
+0000                *
+0919                * BIT1 - SEND A LOGIC 1 BIT-TIME
+0920                *        LESS 177 CLOCK CYCLES
+0921                *                            TIME TUNED
+0000                *
+0922                ******************************************************************************
+0924A F5D1 C6 0F    BITI    LDAB    #15             2 SHORT H-CYCS (-1)
+0925A F5D3 BD F5FF  LOOPB1  JSR     INVRT           [20/5] TRANSMIT EDGE
+0926A F5D6 86 18            LDAA    #24             2 [152] DELAY
+0927A F5D8 4A               DECA                    2
+0928A F5D9 2A FD            BPL     *-1             4
+0929A F5DB 20 00            BRA     *+2             4 DELAY
+0930A F5DD 5A               DECB                    2 1 LESS HALF CYCLE
+0931A F5DE 26 F3            BNE     LOOPB1          4 TILL 2ND LAST EDGE
+0932A F5E0 BD F5FF          JSR     INVRT           [20/5] 15TH EDGE IN BIT-TIME
+0933A F5E3 39               RTS                     5 **RETURN** 177 CYC TO NXT
+0934                ******************************************************************************
+0935                * BITO - SEND A LOGIC 0 BIT-TIME
+0936                *       LESS 177 CLOCK CYCLES
+0937                *                            TIME TUNED
+0938                ******************************************************************************
+0940A F5E4 C6 07    BITO    LDAB    #7              2 LONG H-CYCS (-1)
+0941A F5E6 BD F5FF  LOOPBO  JSR     INVRT           [20/5] TRANSMIT EDGE
+0942A F5E9 86 38            LDAA    #56             2 [344] DELAY
+0943A F5EB 4A               DECA                    2
+0944A F5EC 2A FD            BPL     *-1             4
+0945A F5EE 01               NOP                     2
+0946A F5EF 5A               DECB                    2 1 LESS TO GO
+0947A F5F0 26 F4            BNE     LOOPBO          4 TILL 2ND LAST EDGE
+0948A F5F2 BD F5FF          JSR     INVRT           [20/5] 7TH EDGE IN BIT-TIME
+0949A F5F5 86 1D            LDAA    #29             2 [182] DELAY
+0950A F5F7 4A               DECA                    2
+0951A F5F8 2A FD            BPL     *-1             4
+0952A F5FA 7E F5FD          JMP     *+3             3 DELAY
+0953A F5FD 01               NOP                     2
+0954A F5FE 39               RTS                     5 **RETURN** 177 CYC TO NXT
+0955                ******************************************************************************
+0956                * INVRT - ROUTINE TO TRANSMIT A RISING
+0957                *         OR FALLING EDGE TO THE CASSETTE
+0958                *                            TIME TUNED
+0959                ******************************************************************************
+0960                *
+0961A F5FF 86 80    INVRT   LDAA    #$80            2
+0962A F601 B8 E486          EORA    PIADPB          4
+0963A F604 B7 E486          STAA    PIADPB          5 INVERT OUTPUT
+0964A F607 39               RTS                     5 ** RETURN **
+0966                ******************************************************************************
+0967                * PNCHB - PUNCH 1 BYTE TO TAPE. INCLUDES
+0968                *         START BIT, DATA, AND ALL BUT LAST HALF-CYCLE
+0969                *         OF STOP BITS
+0970                *                            TIME TUNED
+0971                ******************************************************************************
+0972                *
+0973A F608 B7 E459  PNCHB   STAA    BYTE            5 SAVE BYTE TO PUNCH
+0974A F60B 8D D7            BSR     BITO            [30/<177>] SEND START BIT
+0975A F60D 86 09            LDAA    #9              2 # BITS IN BYTE (+2 STOP) (-1)
+0976A F60F B7 E45F          STAA    NBITS           5 ESTABLISH BIT COUNT
+0977A F612 7D F612          TST     *               6 DELAY
+0978A F615 86 13    LPPOUT  LDAA    #19             2 [122] DELAY
+0979A F617 4A               DECA                    2
+0980A F618 2A FD            BPL     *-1             4
+0981A F61A 0D               SEC                     2 SO LAST 2 BIT TIMES 1'S
+0982A F61B 76 E459          ROR     BYTE            6 LOGIC SENSE TO CARRY
+0983A F61E 25 05            BCS     DO1             4 IF LOGIC 1
+0984A F620 8D C2            BSR     BITO            [30/<177>] XMIT A 0 BIT-TIME
+0985A F622 7E F62A          JMP     ENDBIT          3
+0986A F625 8D AA    DO1     BSR     BITI            [30/<177>] XMIT A 1 BIT-TIME
+0987A F627 7E F62A          JMP     ENDBIT          3 MATCHING DELAY
+0988A F62A 7A E45F  ENDBIT  DEC     NBITS           6 1 LESS BIT-TIME TO GO
+0989A F62D 2A E6            BPL     LPPOUT          4 CONTINUE FOR BYTE+STOP BITS
+0990A F62F 39               RTS                     5 ** RETURN 159 CYC TO NXT
+0992                ******************************************************************************
+0993                * PUNCH - FORMAT AND PUNCH A CASSETTE DATA FILE
+0994                *         INCLUDING LEADER AND CHECKSUM
+0995                *         EXECUTION          TIME TUNED
+0996                ******************************************************************************
+0997                *
+0998A F630 CE 0348  PUNCH   LDX     #840            3 COUNT FOR 30-SEC LEADER
+0999A F633 86 FF    LLOOP   LDAA    #$FF            2 LEADER CHARACTER
+1000A F635 C6 10            LDAB    #16             2 [104] DELAY
+1001A F637 5A               DECB                    2
+1002A F638 2A FD            BPL     *-1             4
+1003A F63A BD F608          JSR     PNCHB           [44/<159>] PUNCH A LEADER CHAR
+1004A F63D 09               DEX                     4 CONTINUE FOR 30-SEC
+1005A F63E 26 F3            BNE     LLOOP
+0000                *
+1006                * LEADER FINISHED
+0000                *
+1007A F640 86 53            LDAA    #'S             2 BLOCK START CHAR
+1008A F642 C6 10            LDAB    #16             2 [104] DELAY
+1009A F644 5A               DECB                    2
+1010A F645 2A FD            BPL     *-1             4
+1011A F647 BD F608          JSR     PNCHB           [44/<159>] PUNCH START CHAR
+1012A F64A 01               NOP                     2 DELAY
+1013A F64B 7F E45E          CLR     CHKSM           6 INITIALIZE CHECKSUM
+1014A F64E CE E460          LDX     #BEGAD          3 POINT AT FIRST ADDR BYTE
+1015A F651 A6 00    ADLOOP  LDAA    0,X             5 GET BEG ADDR OF DATA
+1016A F653 16               TAB                     2 EXTRA COPY
+1017A F654 FB E45E          ADDB    CHKSM           4 ADDR IS PART OF CHECKSUM
+1018A F657 F7 E45E          STAB    CHKSM           5 UPDATE
+1019A F65A 01               NOP                     2 DELAY
+1020A F65B C6 0D            LDAB    #13             2 [86]
+1021A F65D 5A               DECB                    2
+1022A F65E 2A FD            BPL     *-1             4
+1023A F660 BD F608          JSR     PNCHB           [44/<159>] PUNCH ADDR BYTE
+1024A F663 08               INX                     4 ADV TO NXT ADDR BYTE
+1025A F664 8C E464          CPX     #BEGAD+4        3 DONE YET?
+1026A F667 26 E8            BNE     ADLOOP          4 CONTINUE FOR 4 ADDR CHARS
+1027                *
+1028                * READY TO PUNCH DATA
+0000                *
+1029A F669 01               NOP                     2 DELAY
+1030A F66A 01               NOP                     2 DELAY
+1031A F66B FE E460          LDX     BEGAD           5 GET BEG ADDR OF DATA
+1032A F66E A6 00    DLOOP   LDAA    0,X             5 GET A DATA BYTE
+1033A F670 16               TAB                     2 EXTRA COPY
+1034A F671 FB E45E          ADDB    CHKSM           4 ADD TO CHECKSUM
+1035A F674 F7 E45E          STAB    CHKSM           5 UPDATE
+1036A F677 F7 E45E          STAB    CHKSM           5 DELAY
+1037A F67A C6 0B            LDAB    #11             2 [74]
+1038A F67C 5A               DECB                    2
+1039A F67D 2A FD            BPL     *-1             4
+1040A F67F BD F608          JSR     PNCHB           [44/<159>] PUNCH DATA BYTE
+1041A F682 7E F685          JMP     *+3             3 DELAY
+1042A F685 BC E462          CPX     ENDAD           5 SEE IF DONE
+1043A F688 27 03            BEQ     DUNDAT          4 IF FINISHED
+1044A F68A 08               INX                     4 ELSE ADV TO NXT
+1045A F68B 20 E1            BRA     DLOOP           4 AND CONTINUE LOOP
+0000                *
+1046                * READY TO PUNCH CHECKSUM
+0000                *
+1047A F68D 70 E45E  DUNDAT  NEG     CHKSM           6 SUM INCL, CHECK WILL BE 0
+1048A F690 B6 E45E          LDAA    CHKSM           4 PREPARE TO SEND
+1049A F693 C6 14            LDAB    #20             2 [128]
+1050A F695 5A               DECB                    2
+1051A F696 2A FD            BPL     *-1             4
+1052A F698 BD F608          JSR     PNCHB           [44/<159>] PUNCH CHECKSUM
+1053A F69B 39               RTS                     5 ** RETURN **
+1055                ******************************************************************************
+0000                *
+1056                * LOAD - LOAD OR VERIFY A DATA FILE FROM
+1057                *        CASSETTE TAPE
+1058                *
+1059                ******************************************************************************
+1060A F69C BD F533  LOAD    JSR     TIN             [56/101+-5] READ A BYTE FROM TAPE
+1061A F69F 81 53            CMPA    #'S             2 BLOCK START ?
+1062A F6A1 26 F9            BNE     LOAD            4 NO; TRY AGAIN
+0000                *
+1063                * BLOCK START FOUND; NOW READ BEG & END ADDR'S
+0000                *
+1064A F6A3 CE E460          LDX     #BEGAD          3 POINT AT ADDR AREA
+1065A F6A6 7F E45E          CLR     CHKSM           6 INITIALIZE CHECKSUM
+1066A F6A9 BD F533  LOPAD   JSR     TIN             [56/101+-5] GET ADDR CHAR
+1067A F6AC A7 00            STAA    0,X             6 STORE RECIEVED ADDR CHAR
+1068A F6AE 08               INX                     4 POINT AT NEXT ADDR LOC
+1069A F6AF 8C E464          CPX     #BEGAD+4        3 DONE GETTING ADDR'S ?
+1070A F6B2 26 F5            BNE     LOPAD           4 NO; CONTINUE
+0000                *
+1071                * READY TO READ DATA
+0000                *
+1072A F6B4 FE E460          LDX     BEGAD           5 POINT TO WHERE DATA GOES
+1073A F6B7 BD F533  LOPDAT  JSR     TIN             [56/101+-5] GET DATA FROM TAPE
+1074A F6BA 7D E43E          TST     FNCFL           6 SEE IF LOAD OR VERF ?
+1075A F6BD 27 04            BEQ     VERF            4 IF NOT SET; IT'S VERF
+1076A F6BF A7 00            STAA    0,X             6 IT'S LOAD SO STORE DATA
+1077A F6C1 20 04            BRA     LOPBOT          4 GO TO BOTTOM OF LOOP
+1078A F6C3 A1 00    VERF    CMPA    0,X             5 JUST COMPARE TO MEM
+1079A F6C5 26 11            BNE     BAD             4 IF NON-COMPARE; SIGNAL ERROR
+1080A F6C7 BC E462  LOPBOT  CPX     ENDAD           5 DONE ?
+1081A F6CA 27 03            BEQ     CHKCHK          4 IF SO; CHECK CHECKSUM
+1082A F6CC 08               INX                     4 POINT AT NEXT DATA LOC
+1083A F6CD 20 E8            BRA     LOPDAT          4 AND CONTINUE LOAD/VERF
+0000                *
+1084                * DATA FINISHED... NOW CHECK CHECKSUM
+0000                *
+1085A F6CF BD F533  CHKCHK  JSR     TIN             [56/105+-5] GET CHECKSUM
+1086A F6D2 7D E45E          TST     CHKSM           4 IF NOT ZERO; BAD CHECKSUM
+1087A F6D5 26 01            BNE     BAD
+1088A F6D7 39               RTS                     5 ** RETURN **
+1089                *
+1090A F6D8 FF E434  BAD     STX     UX              6 SO USER CAN SEE END ADDR
+1091A F6DB B7 E433          STAA    UA              5 SO USER CAN CHECK IT
+1092A F6DE 7D E43E          TST     FNCFL           CHECK FOR ERROR OVERRIDE
+1093A F6E1 2A 01            BPL     STOP
+1094A F6E3 39               RTS                     ** RETURN ** NO MESSAGE
+1095                *
+1096A F6E4 CE 7177  STOP    LDX     #$7177          "FA"
+1097A F6E7 FF E41D          STX     DISBUF
+1098A F6EA CE 0638          LDX     #$0638          "IL"
+1099A F6ED FF E41F          STX     DISBUF+2
+1100A F6F0 7E F735          JMP     ALTBAD          PRINT "FAIL ??"
+1102                ******************************************************************************
+0000                *
+1103                * GO - GO TO USER PROGRAM
+1104                *
+1105                ******************************************************************************
+1106A F6F3 7D E423  GO      TST     ROLPAS          HEX DATA PRIOR TO 'GO' ?
+1107A F6F6 26 06            BNE     CONTIN          IF NOT; ASSUME UPC
+1108A F6F8 FE E42C          LDX     HEXBUF          GET ENTERED VALUE
+1109A F6FB FF E436          STX     UPC             STORE AS GO ADDR
+1110A F6FE CE F70B  CONTIN  LDX     #GO1            RETURN ADDR AFTER ROI
+1111A F701 FF E439  ROI     STX     ROIBAK          SAVE IN RAM
+1112A F704 86 01            LDAA    #1
+1113A F706 B7 E438          STAA    ROIFLG          SIGNAL SINGLE TRACE
+1114A F709 20 03            BRA     GOTO            EXIT (NO BREAKS)
+1115                * COME HERE AFTER RUNNING ONE INSTRUCTION
+1116A F70B BD F45F  GO1     JSR     INBKS           INSTALL BREAKPOINTS
+1117A F70E BE E42F  GOTO    LDS     USP             GET USER'S STACK POINTER
+1118A F711 86 55            LDAA    #$55            START TEST FOR EXISTANCE OF STK
+1119A F713 36               PSHA
+1120A F714 32               PULA
+1121A F715 81 55            CMPA    #$55            DID IT GO ?
+1122A F717 26 10            BNE     BADSTK          NO; STACK IS BAD
+1123A F719 B6 E437          LDAA    UPC+1           LOW BYTE
+1124A F71C 36               PSHA                    STACK FOR RTS
+1125A F71D B6 E436          LDAA    UPC             HIGH BYTE
+1126A F720 36               PSHA
+1127A F721 86 AA            LDAA    #$AA            SEE IF STACK STILL OK
+1128A F723 36               PSHA
+1129A F724 32               PULA
+1130A F725 81 AA            CMPA    #$AA
+1131A F727 27 1E            BEQ     GOEXIT          OK; FINAL EXIT SEQ
+1132A F729 CE 406D  BADSTK  LDX     #$406D          MESSAGE "-SP- ??" TO 7-SEGS
+1133A F72C FF E41D          STX     DISBUF
+1134A F72F CE 7340          LDX     #$7340
+1135A F732 FF E41F          STX     DISBUF+2
+1136A F735 CE 5353  ALTBAD  LDX     #$5353
+1137A F738 FF E421          STX     DISBUF+4
+1138A F73B 8E E47E          LDS     #STKTOP         INIT TO GOOD AREA
+1139A F73E CE F0A2          LDX     #DIDDLE         DO-NOTHING SUB
+1140A F741 FF E419          STX     MNPTR           STORE AS MAIN PROG
+1141A F744 7E F0BB          JMP     PUT             ONLY ESCAPE IS RESET OR 'EX'
+1142                *
+1143A F747 FE E434  GOEXIT  LDX     UX              RECOVER USER STATUS
+1144A F74A F6 E432          LDAB    UB
+1145A F74D B6 E433          LDAA    UA
+1146A F750 36               PSHA                    TEMP SAVE ON USER'S STACK
+1147A F751 86 01            LDAA    #1
+1148A F753 B7 E43B          STAA    UPROG           FLAG SIGNALS IN USER PROG
+1149A F756 7D E438          TST     ROIFLG          TRACE EXIT ?
+1150A F759 27 12            BEQ     ABSOUT          IF NOT; JUST GET GOING
+1151A F75B 86 3C            LDAA    #$3C            HOLDS TRACE COUNTER RESET
+1152A F75D B7 E485          STAA    PIACRA
+1153A F760 B6 E486          LDAA    PIAPB           READ TO CLEAR ANY INT FLAG
+1154A F763 86 0E            LDAA    #$0E            ENABLE TRACE NMI
+1155A F765 B7 E487          STAA    PIACRB
+1156A F768 86 34            LDAA    #$34            RELEASE TIMER
+1157A F76A B7 E485          STAA    PIACRA
+1158A F76D B6 E431  ABSOUT  LDAA    UCC             TIMED EXIT TO USER PROG
+1159A F770 06               TAP                     SET USER COND CODES
+1160A F771 32               PULA                    GET USER A-REG; DON'T MESS 'CC'
+1161A F772 39               RTS                     *** EXIT TO USER PROG ***
+
+1184                ******************************************************************************
+1185                *
+1186                * INTERRUPTS - INTERRUPT HANDLING ROUTINES
+1187                *
+1188                ******************************************************************************
+1189A F773 01       NMINT   NOP                     SET IRO FLAG
+1190A F774 OF               SEI
+1191A F775 86 04 A          LDAA #$04               PIA DISABLE CODE
+1192A F777 B7 E487          STAA PIACRB             DISABLE NMI'S DURING SERVICE
+1193A F77A B6 E487          LDAA PIACRB             READ INT STATUS
+1194A F77D                  BPL  SAVE               IF RETURN FROM TRACE
+1195                * KEY CLOSURE CAUSED NMI
+1196A F77F BD F04E          JSR  GET                FIND AND DEBOUNCE KEY
+1197A F782 81 81 A          CMPA #$81               'EX' ?
+1198A F784 27 03            BEQ  ABORT
+1199A F786 8D               BSR  ENNMI              RE-ENABLE INTERRUPT
+1200A F788 3B               RTI                     *** DONE: RETURN ***
+1201                * 'EX KEY; PROMPT OR ABORT
+1202A F789 7D       ABORT   TST  UPROG              ESCAPE FROM USER PROG?
+1203A F78C 26 03            BNE  SAVE               IF ESCAPE FROM USER PROG
+1204A F78E 7E F024          JMP  PROMPT             *** ALREADY IN OP-SYST ***
+1205A F791 BF E42F  SAVE    STS  USP                SAVE POINTER TO USER REGS
+1206A F794 8E E47E          LDS  #STKTOP            INIT TO SYST AREA
+1207A F797 8D 23 F7         BSR  SVSTAT             RECOVER STATUS AТ 'EX' TIME
+1208A F799 8D 13            BSR  ENNMI              RE-ENABLE KEY NMI
+1209A F79B 7F E43B          CLR  UPROG              SIGNAL NOT IN USER PROGRAM
+1210A F79E 7D E438 A        TST  ROIFLG             IS THIS RETURN FROM TRACE ?
+1211A F7A1 27 08 F7         BEQ  NOTROI             IF NOТ
+1212A F7A3 7F E438 A        CLR  ROIFLG             SIGNAL NOT ROI NOW
+1213A F7A6 FE E439 A        LDX  ROIBAK             GET RETURN ADDR
+1214A F7A9 6E 00 A          JMP  0,X                AND RETURN FROM ROI
+1215A F7AB 7E F2CA  NOTROI  JMP  REGBEG             *** TO REG DISPLAY ***
+0000                *
+1216                * DUMMY read drops the flag
+1217                *
+1218A F7AE B6 E486  ENNMI   LDAA PIAPB              TO CLEAR FLAGS
+1219A F7B1 86 07 A          LDAA #$07               ENABLE KEY INTERRUPT CODE
+1220A F7B3 B7 E487          STAA PIACRB             TO PIA CONTROL REG
+1221A F7B6 86 FF A          LDAA #$FF
+1222A F7B8 B7 E486          STAA PIAPB              ENABLE ALL KEY ROWS
+1223A F7BB 39               RTS                     ** RETURN **
+1224                *
+1225                *
+1226A F7BC BE E42F  SVSTAT  LDS  USP                POINT AT STACKED STATUS
+1227A F7BF CE E431          LDX  #UCC               POINT AT PSEUDO REG AREA
+1228A F7C2 32       SVLOOP  PULA                    GET STACKED BYTE
+1229A F7C3 A7 00 A          STAA ,X                 STORE AT PSEUDO REG RAM LOC
+1230A F7C5 08               INX                     POINT AT NEXT REG LOC
+1231A F7C6 8C               CPX  #UPC+2             PAST END ?
+1232A F7C9 26               BNE  SVLOOP             IF NOT CONTINUE LOOP
+1233A F7CB BF               STS  USP                SAVE USER SP AT INTERRUPT TIME
+1234A F7CE 8E               LDS  #STKTOP-2          SET FOR RETURN
+1235A F7D1 39               RTS                     ** RETURN **
+1236                *
+1237                *
+1238A F7D2 01       SWINT   NOP                     SET IRQ FLAG
+1239A F7D3 OF               SEI
+1240A F7D4 BF               STS  USP                POINTER TO USER'S REGS
+1241A F7D7 8E E4            LDS  #STKTOP            INIT TO SYST AREA
+1242A F7DA 8D E0            BSR  SVSTAT             RECOVER BREAK STATUS
+1243A F7DC FE E436A         LDX  UPC                BACK UP PROG CNTR
+1244A F7DF 09               DEX
+1245A F7E0 FF E436          STX  UPC
+1246A F7E3 BD F485A         JSR  OUTBKS             TAKE OUT BREAKPOINTS
+1247A F7E6 7F E43B          CLR  UPROG              SIGNAL NOT IN USER PROG
+1248A F7E9 7E F2CAA         JMP  REGBEG             *** TO REG DISPLAY ***
+1249                *
+1250                *
+1251A F7EC FE E43C  UIRQ    LDX  UIROV              GET USER IRQ VECTOR
+1252A F7EF 6E 00 A          JMP  0,X                *** GO TO USER SERVICE ROUTINE ***
+1253                *
+0000                *
+0000                        DC.b [$F7F8-*]0
+0000                *
+00000 0000 00       ******************************************************************************
+00000 0000 00       *  
+00000 0000 00       * Systems Vectors
+00000 0000 00       *  
+00000 0000 00       * On MEK6802D5 either upper half
+00000 0000 00       * of D5BUG ($F400-F7FF) must "Mirror"
+00000 0000 00       * into addresses ($FC00-$FFFF) or
+00000 0000 00       * else user must supply ROM
+00000 0000 00       * mapped in $(FC00-FFFF) area which
+00000 0000 00       * contains alternate vectors.
+00000 0000 00       * In the case of "Mirroring" the
+00000 0000 00       * following vectors would also
+00000 0000 00       * appear at the normal 6802
+0000                * vector locations ($FFF8-FFFF)
+0000                *
+00000 0000 00       ******************************************************************************
+00000 0000 00       
+00000 0000 00               ORG     $F7F8
+00000 0000 00       
+00000 0000 00               FDB     UIRQ            * User IRQ Vector
+00000 0000 00               FDB     SWINT           * Software interrupt vector
+00000 0000 00               FDB     NMINT           * Non-maskable interrupt vector
+00000 0000 00               FDB     RESET           * Reset vector
+00000 0000 00       
+00000 0000 00               END
