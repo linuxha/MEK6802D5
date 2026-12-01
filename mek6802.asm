@@ -4,6 +4,8 @@
 ;*
 ;*NAM     RESET
 ;*OPT     CREF, LLEN=80
+        MACEXP  off
+        CPU     6800            ; That's what asl has
 ;*
 	INCLUDE "mek6802.def"
 ;*
