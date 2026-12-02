@@ -2,6 +2,9 @@
         CPU     6800            ; That's what asl has
         include "asl.inc"       ;
 
+;*      include "mek6802.def"
+        include "nikbug.def"
+
 	NAM    NIKBUG
 ;*      Modified for the MEK6802D5 & ACIA
 ;*
@@ -17,52 +20,10 @@
 ;*	R  DISPLAY CONTENTS OF TARGET STACK
 ;*		CC   B   A   X   P   S
 ;*
-;*	ADDRESS
-        IFDEF _E000
-ACIACS	EQU	$E000
-ACIADA	EQU	$E001
-	ELSE
-ACIACS	EQU	$8018
-ACIADA	EQU	$8019
-        ENDIF
-;
-;VAR	EQU	$1F00
-;*
-;        ORG    VAR
-	IFDEF _E000
-        ORG	$0080
-	ELSE
-        ORG	$1F00
-        ENDIF
-IOV     RMB    2         ;* IO INTERRUPT POINTER
-BEGA    RMB    2         ;* BEGINING ADDR PRINT/PUNCH
-ENDA    RMB    2         ;* ENDING ADDR PRINT/PUNCH
-NIO     RMB    2         ;* NMI INTERRUPT POINTER
-SP      RMB    1         ;* S-HIGH
-        RMB    1         ;* S-LOW
-CKSM    RMB    1         ;* CHECKSUM
 
-BYTECT  RMB    1         ;* BYTE COUNT
-XHI     RMB    1         ;* XREG HIGH
-XLOW    RMB    1         ;* XREG LOW
-TEMP    RMB    1         ;* CHAR COUNT (INADD)
-TW      RMB    2         ;* TEMP
-MCONT   RMB    1         ;* TEMP
-XTEMP   RMB    2         ;* X-REG TEMP STORAGE
-        RMB    46
-STACK   RMB    1         ;* STACK POINTER
-;*
-;*	OPT	MEMORY
-	IFDEF _E000
-	ORG	$E000           ; EPROM Fill
-; 
-        ;; Fill up to FFD0 with FF
-        dc.b [(*+($E100-*))&$E100-*]$ff
-;
-	ORG	$E100
-        ELSE
-	ORG	$E000
-        ENDIF
+
+;**[ ROM Start ]****************************************************************
+        ORG     $F000
 ;*
 ;*	I/O INTERRUPT SEQUENCE
 IO	LDX	IOV
