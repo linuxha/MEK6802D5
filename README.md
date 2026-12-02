@@ -41,23 +41,24 @@ This is a trainer that contains a MEK6802D5 Board.
 | U7/U8 | MC2114  | $E000 |                                 |
 | U13   | 2716    | $E800 | User ROM (Can be moved around)  |
 | U14   | PIA Out |       | User PIA breakout header        |
+| U33   | ACIA    | $E700 | UART                            |
 
 ## Memory Map
 
-| Addr | Description |
-| -- | -- |
+| Addr        | Description                           |
+|-------------|---------------------------------------|
 | $0000-$007F | User RAM (128 B Internal to the 6802) |
-| $0080-$DFFF | Unused      <- |
-| $E000-$E3FF | Optional User RAM (1 KB - 2114 RAM) |
-| $E400-$E47F | System RAM (128 B - 6810) |
-| $E480-$E483 | User PIA (6821) |
-| $E484-$E487 | System PIA |
-| $E488-$E6FF | Reserved    <- |
-| $E700-$E701 | System ACIA (not supported by D5BUG) |
-| $E702-$E800 | Reserved    <- |
-| $E800-$EFFF | User ROM  (1 KB or2 KB) |
-| $F000-$F7FF | D5BUG ROM (2 KB) |
-| $F800-$FFFF | D5BUG ROM (or optional ROM) |
+| $0080-$DFFF | Unused      <-                        |
+| $E000-$E3FF | Optional User RAM (1 KB - 2114 RAM)   |
+| $E400-$E47F | System RAM (128 B - 6810)             |
+| $E480-$E483 | User PIA (6821)                       |
+| $E484-$E487 | System PIA                            |
+| $E488-$E6FF | Reserved    <-                        |
+| $E700-$E701 | System ACIA (not supported by D5BUG)  |
+| $E702-$E800 | Reserved    <-                        |
+| $E800-$EFFF | User ROM  (1 KB or2 KB)               |
+| $F000-$F7FF | D5BUG ROM (2 KB)                      |
+| $F800-$FFFF | D5BUG ROM (or optional ROM)           |
 
 
 # D5BUG - Monitor ROM
@@ -66,34 +67,36 @@ D5BUG is the monitor ROM that came with the MEK6802D5. It usese a keypad to issu
 
 ## Keys
 
-| Key | Description |
-| -- | -- |
-| RS | Reset |
-| FS | Offset calculation (Set)|
-| FC | Offset calculation (Clear)|
-| P/L | Tape Punch/Load |
-| T/B | Single step Trace/Break |
-| M | Memory Display/Change |
-| EX | Escape |
-| RD | Register Begin (?)|
-| GO | Execute user program |
+| Key | Description                |
+|-----|----------------------------|
+| RS  | Reset                      |
+| FS  | Offset calculation (Set)   |
+| FC  | Offset calculation (Clear) |
+| P/L | Tape Punch/Load            |
+| T/B | Single step Trace/Break    |
+| M   | Memory Display/Change      |
+| EX  | Escape                     |
+| RD  | Register Begin (?)         |
+| GO  | Execute user program       |
 
 ## Commands
 
 # Files
 
-| File | Description |
-| -- | -- |
-| mek6802.asm | asl compatible D5BUG source |
-| mek6802.def | asl compatible D5BUG defintion file |
-| mek6802.lst | asl generated D5BUG listing |
+| File               | Description                          |
+|--------------------|--------------------------------------|
+| mek6802.asm        | asl compatible D5BUG source          |
+| mek6802.def        | asl compatible D5BUG defintion file  |
+| mek6802.lst        | asl generated D5BUG listing          |
 | mek6802d5-F000.asm | Motorola as0 compatible D5BUG source |
-| mek6802d5-F000.bin | Original D5BUG binary |
-| mek6802d5-F000.lst | as0 generated D5BUG listing|
-| mek6802d5-F000.s19 | as0 generated D5BUG S19 file |
-| mek6802d5.pdf | D5BUG User manual |
-| mek6802.list | Modified D5BUG listing |
-| nikbug.asm | |
+| mek6802d5-F000.bin | Original D5BUG binary                |
+| mek6802d5-F000.lst | as0 generated D5BUG listing          |
+| mek6802d5-F000.s19 | as0 generated D5BUG S19 file         |
+| mek6802d5.pdf      | D5BUG User manual                    |
+| mek6802.list       | Modified D5BUG listing               |
+| nikbug.asm         | Neil's modified MIKBUG for the D5    |
+| asl.inc            |                                      |
+| nikbug.def         |                                      |
 
 # Assembling
 
@@ -120,5 +123,18 @@ p2bin -v mek6802.p
 
 # NIKBUG - Monitor ROM (WIP - Work in Progress)
 
-Neil's MIKBUG :-), a modified MIKBUG ROM for the MEK6802D5 and the ACIA. D5BUG doesn't support the ACIA directly and one of my 2 MEK6802D5 has an ACIA but doesn't have a keypad. So I've taken MIKBUG and modified it (a work in progress). This source code needs the asl macroassembler.
+Neil's MIKBUG :-), a modified MIKBUG ROM for the MEK6802D5 and the ACIA. D5BUG doesn't support the ACIA directly and one of my 2 MEK6802D5 has an ACIA but doesn't have a keypad. So I've taken MIKBUG and modified it (a work in progress). This source code needs the asl macro assembler.
 
+# Links
+
+- [BitBoffer - Cassette Tape Emulator](https://github.com/linuxha/cassette-tape-emulator)
+- [Motorola as assemblers](https://github.com/linuxha/motorola-6800-assembler)
+- [Alfred Arnold's as (asl) macro-assembler](https://github.com/linuxha/asl)
+- [f9dasm](https://github.com/linuxha/f9dasm)
+- [Motorola MIKBUG (6800)](https://github.com/linuxha/mikbug)
+- [Exorsim 68xx software emulator](https://github.com/linuxha/exorsim)
+- [MODBUG](https://github.com/linuxha/modbug)
+- [Microware's RT68/MX](https://github.com/linuxha/RT68mx)
+- [Motorola LILBUG (6801)](https://github.com/linuxha/lilbug)
+- [MC6800 code](https://github.com/linuxha/6800)
+- [Motorola MIKBUG2 (6800)](https://github.com/linuxha/MIKBUG2)
