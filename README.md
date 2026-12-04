@@ -61,6 +61,12 @@ This is a trainer that contains a MEK6802D5 Board.
 | $F800-$FFFF | D5BUG ROM (or optional ROM)           |
 
 
+## Exorbus
+
+<a href="./images/Exorbus.png">
+  <img src="./images/Exorbus.png" alt="Break down of the Exorbus pins" width="640" height="480">
+</a>
+
 # D5BUG - Monitor ROM
 
 D5BUG is the monitor ROM that came with the MEK6802D5. It usese a keypad to issue commands.
@@ -137,4 +143,6 @@ Neil's MIKBUG :-), a modified MIKBUG ROM for the MEK6802D5 and the ACIA. D5BUG d
 - [Microware's RT68/MX](https://github.com/linuxha/RT68mx)
 - [Motorola LILBUG (6801)](https://github.com/linuxha/lilbug)
 - [MC6800 code](https://github.com/linuxha/6800)
-- [Motorola MIKBUG2 (6800)](https://github.com/linuxha/MIKBUG2)
+- [Motorola MIKBUG v9 (6800)](https://github.com/linuxha/MIKBUG)
+- [Motorola MIKBUG 2.0 (6800)](https://github.com/linuxha/MIKBUG2) (with cassette interface)
+- [Motorola MEK6800D2](https://github.com/linuxha/mek6800d2)
